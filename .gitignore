@@ -5,3 +5,5 @@ examples/real-data/*.asv
 examples/visual-data/canada-planetary-data/data/*.mat
 examples/visual-data/canada-planetary-data/data/*.mat
 examples/visual-data/katwijk-planetary-data/data/*.mat
+
+.claude/settings.local.json
