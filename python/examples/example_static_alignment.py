@@ -95,7 +95,7 @@ def main():
     ap.add_argument("--axis", default="z", choices=["x", "y", "z"])
     ap.add_argument("--align", type=float, default=300.0)
     ap.add_argument("--nav", type=float, default=300.0)
-    ap.add_argument("--imu", default="industrial", choices=["tactical", "industrial", "consumer"])
+    ap.add_argument("--imu", default="industrial", choices=["tactical", "industrial", "consumer", "sch16t"])
     ap.add_argument("--rate", type=float, default=36.0)
     ap.add_argument("--aid", default="none", choices=["mag", "none"])
     ap.add_argument("--mag-decl-err", type=float, default=1.0, help="true-vs-model declination error (deg)")

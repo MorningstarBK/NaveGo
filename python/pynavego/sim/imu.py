@@ -22,6 +22,12 @@ IMU_PRESETS = {
                        gb_corr=100.0, ab_corr=100.0),
     "consumer": dict(arw=0.6, vrw=0.3, gb_sta=200.0, ab_sta=30.0, gb_dyn=20.0, ab_dyn=1.0,
                      gb_corr=100.0, ab_corr=100.0),
+    # Murata SCH16T-K01 (datasheet Rev.2): gyro noise density 0.0006 deg/s/sqrt(Hz) -> ARW 0.036 deg/sqrt(h);
+    # accel noise density 0.8 mm/s^2/sqrt(Hz) -> VRW 0.048 m/s/sqrt(h); gyro bias instability 0.5 deg/h;
+    # accel bias instability 0.20 mm/s^2 = 0.02 mg. Turn-on biases and correlation times are NOT in the
+    # datasheet summary: gb_sta/ab_sta and gb_corr/ab_corr are assumptions.
+    "sch16t": dict(arw=0.036, vrw=0.048, gb_sta=1.0, ab_sta=1.0, gb_dyn=0.5, ab_dyn=0.02,
+                   gb_corr=100.0, ab_corr=100.0),
 }
 
 
