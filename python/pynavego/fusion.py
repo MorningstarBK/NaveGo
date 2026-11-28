@@ -78,7 +78,7 @@ def _F_matrix(s, f_n, tau_g, tau_a, tau_b):
     return F
 
 
-def run_fusion(imu, init, baro=None, gnss=None, cfg=None, mag=None, los=None):
+def run_fusion(imu, init, baro=None, gnss=None, cfg=None, mag=None, los=None, P0=None, bias0=None):
     """Run the filter over all IMU samples.
 
     imu:  sim.ImuData (with .err SI parameters used for tuning)
@@ -87,6 +87,8 @@ def run_fusion(imu, init, baro=None, gnss=None, cfg=None, mag=None, los=None):
     gnss: SensorData with lat/lon/h/vel (optional)
     mag:  SensorData with data['m'] (N,3) sensor-frame field (uT), params['m_n'] (optional)
     los:  SensorData with data['r'] slant range to params['anchor'] (lat, lon, h) (optional)
+    P0:   optional (19,19) initial covariance (e.g. align.AlignResult.fusion_P0) replacing cfg values
+    bias0: optional (gb, ab) initial sensor-frame bias estimates (e.g. from align.align_static)
     """
     cfg = cfg or FilterConfig()
     e = imu.err
@@ -99,6 +101,8 @@ def run_fusion(imu, init, baro=None, gnss=None, cfg=None, mag=None, los=None):
     N = len(t)
     s = init.copy()
     gb = np.zeros(3); ab = np.zeros(3); bb = 0.0; bm = np.zeros(3)
+    if bias0 is not None:
+        gb, ab = np.array(bias0[0], float), np.array(bias0[1], float)
     mag_noise = cfg.mag_noise_std or (mag.params["noise_std"] if mag is not None else 0.2)
 
     P = np.diag(np.concatenate((
@@ -106,6 +110,8 @@ def run_fusion(imu, init, baro=None, gnss=None, cfg=None, mag=None, los=None):
         np.full(3, e["gb_sta"]**2 + e["gb_dyn"]**2),
         np.full(3, e["ab_sta"]**2 + e["ab_dyn"]**2),
         [cfg.baro_bias0**2], np.full(3, cfg.mag_bias0**2))))
+    if P0 is not None:
+        P = np.array(P0, float)
     Qc = np.diag(np.concatenate((
         np.full(3, e["arw"]**2), np.full(3, e["vrw"]**2), np.zeros(3),
         np.full(3, 2 * e["gb_dyn"]**2 / e["gb_corr"]),

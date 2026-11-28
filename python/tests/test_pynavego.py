@@ -100,3 +100,28 @@ def test_los_range_reduces_drift(ref):
     e0 = nav_errors(run_fusion(imu, init, gnss=gnss), ref)
     e1 = nav_errors(run_fusion(imu, init, gnss=gnss, los=los), ref)
     assert rmse(e1["horizontal"]) < rmse(e0["horizontal"])
+
+
+def test_rotating_static_alignment_reaches_crlb():
+    """Z-axis rotating IMU at a known position: tilt ~ 0, yaw within the CRLB, z-biases observable."""
+    from pynavego.align import align_static
+    from pynavego.attitude import dcm2rotvec
+    from pynavego.earth import OMEGA_IE
+    from pynavego.sim import rotate_trajectory, rotation_angle, simulate_encoder, static_trajectory
+    T = 120.0
+    ref = static_trajectory(T, roll_deg=1.5, pitch_deg=-2.0, yaw_deg=-120.0)
+    th = rotation_angle(ref.t, 36.0)
+    enc = simulate_encoder(ref.t, th)
+    imu, _ = simulate_imu(rotate_trajectory(ref, th, "z"), "industrial", seed=3)
+    r = align_static(imu, ref.lat[0], ref.h[0], enc.theta, "z")
+    phi = dcm2rotvec(r.C_nb @ ref.C_nb[0].T)
+    # analytic bound: sigma_yaw = ARW / (Omega cos(lat) sqrt(T))
+    bound = imu.err["arw"] / (OMEGA_IE * np.cos(ref.lat[0]) * np.sqrt(T))
+    assert r.sigma[2] == pytest.approx(bound, rel=0.05)
+    assert abs(phi[2]) < 3.0 * r.sigma[2]
+    assert np.hypot(phi[0], phi[1]) < np.deg2rad(0.01)
+    gbt = imu.err["gb_true"].mean(0)
+    assert abs(r.gb[2] - gbt[2]) < np.deg2rad(4.0) / 3600       # unmodulated axis resolved too
+    fixed, _ = simulate_imu(ref, "industrial", seed=3)
+    rf = align_static(fixed, ref.lat[0], ref.h[0])
+    assert rf.sigma[2] > 5.0 * r.sigma[2]

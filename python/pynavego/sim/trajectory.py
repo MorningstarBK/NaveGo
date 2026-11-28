@@ -62,3 +62,15 @@ def generate_trajectory(duration=600.0, freq=100.0, lat0_deg=21.0285, lon0_deg=1
     euler = np.column_stack((roll, pitch, yaw))
     C = np.array([euler2dcm(*e) for e in euler])
     return Trajectory(t, lat, lon, h, vel, euler, C)
+
+
+def static_trajectory(duration=300.0, freq=100.0, lat0_deg=21.0285, lon0_deg=105.8542, h0=20.0,
+                      roll_deg=0.0, pitch_deg=0.0, yaw_deg=30.0):
+    """Vehicle standing still at a known position with a constant (possibly tilted) attitude."""
+    dt = 1.0 / freq
+    t = np.arange(int(round(duration * freq)) + 1) * dt
+    N = len(t)
+    euler = np.tile(np.deg2rad([roll_deg, pitch_deg, yaw_deg]), (N, 1))
+    C = np.tile(euler2dcm(*euler[0]), (N, 1, 1))
+    return Trajectory(t, np.full(N, np.deg2rad(lat0_deg)), np.full(N, np.deg2rad(lon0_deg)),
+                      np.full(N, float(h0)), np.zeros((N, 3)), euler, C)
