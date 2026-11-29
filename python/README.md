@@ -111,3 +111,14 @@ Kết quả Monte Carlo 12 lần (trung vị; IMU industrial; GNSS chỉ có tro
 | Cố định | IMU + LOS | 200 | 395 | 289 | 7.2 | 200 | 0.12 | 169.6 | 0.183 | 1.358 | 47–383 |
 
 ![LOS](docs/figures/f12_los.png)
+
+## Bộ định vị cấp navigation-grade, mục tiêu 1 NM sau 24 h (`pynavego.navgrade`)
+
+Package này mô phỏng đầy đủ một INS hàng hải với IMU quay điều chế hai trục (RINS). Truth được sinh chính xác bằng cầu phương Gauss–Legendre của chuyển động tàu giải tích (sóng biển, đổi hướng) trên Trái Đất WGS-84, có nhiễu loạn trọng trường (độ lệch dây dọi, dị thường). IMU có sai số đầy đủ: bias khởi động/bất ổn định/RRW/nhiệt, ARW/VRW, hệ số tỷ lệ, lệch trục, độ nhạy g, K2, lượng tử hóa, size effect. Strapdown hai tốc độ bậc cao kết hợp với bộ lọc Kalman sai số 31 trạng thái (kể cả hệ số tỷ lệ/lệch trục gyro và nhiễu loạn trọng trường), cùng công cụ phân tích ngân sách sai số.
+
+```bash
+python examples/example_navgrade_24h.py --imu nav_marine     # căn chỉnh 4 h có GNSS, rồi 24 h không GNSS
+pytest -q tests/test_navgrade.py
+```
+
+Lý thuyết, kiểm chứng, ngân sách sai số và kết quả Monte Carlo: [`docs/navgrade.md`](docs/navgrade.md).
