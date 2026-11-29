@@ -11,6 +11,14 @@ Error state (19):
     12:15 dab   residual accel bias
     15    dbb   residual baro bias
     16:19 dbm   residual magnetometer (hard-iron) bias, sensor frame
+    19    dbr   residual radar-altimeter offset (range bias + DEM bias, or terrain height
+                when no DEM is used)
+Radar-altimeter aiding (leading-edge FMCW altimeter, see sim/radalt.py): the measurement is
+predicted by ray-casting the onboard DEM from the INS position/attitude to the closest
+terrain point inside the beam, r_hat = |p_c - p|; z = r_hat - (r_meas - br_hat) = -u . dp - dbr
+with u the unit vector to that point (envelope theorem).  Over sloped terrain u has a
+horizontal component, so the altimeter also observes horizontal position (SITAN-style TRN).
+Without a DEM, a flat ground plane is used and dbr absorbs the terrain height.
 Magnetometer aiding uses the full field vector: z = C_ns^T m_n + bm_hat - m_meas
 = -C^T [m_n x] phi - dbm  (bounds heading/tilt error about axes not parallel to m_n).
 Without aiding the vertical channel diverges (dvD_dot = 2g/R dpD); the barometer bounds it.
@@ -23,7 +31,7 @@ from .attitude import dcm2euler, orthonormalize, skew
 from .earth import A, earth_rate, gravity_magnitude, radius, transport_rate
 from .ins import NavState, ins_step
 
-NX = 19
+NX = 20
 
 
 @dataclass
@@ -41,6 +49,14 @@ class FilterConfig:
     baro_drift_corr: float = None
     baro_noise_std: float = None
     eps: float = 1e-4             # time-matching tolerance (s), cf. gnss.eps in NaveGo
+    # Radar altimeter
+    radalt_noise_std: float = 1.0     # m (speckle + leading-edge / DEM-model error)
+    radalt_bias0: float = 5.0         # m initial uncertainty of the offset state
+    radalt_bias_std: float = 3.0      # m, Gauss-Markov steady-state std of the offset
+    radalt_bias_corr: float = 600.0   # s
+    radalt_beam_deg: float = 25.8     # detection cone half-angle used for the prediction
+    radalt_gate: float = 3.0          # innovation gate (sigma); larger innovations rejected
+    radalt_ground_h: float = 0.0      # flat-ground height when no DEM is given
 
 
 @dataclass
@@ -56,9 +72,11 @@ class FusionResult:
     baro_bias: np.ndarray
     mag_bias: np.ndarray
     P_diag: np.ndarray
+    radalt_bias: np.ndarray = None
+    radalt_used: np.ndarray = None    # times of accepted radar-altimeter updates
 
 
-def _F_matrix(s, f_n, tau_g, tau_a, tau_b):
+def _F_matrix(s, f_n, tau_g, tau_a, tau_b, tau_r=600.0):
     RM, RN = radius(s.lat)
     w_ie = earth_rate(s.lat)
     w_en = transport_rate(s.lat, s.vel, s.h, RM, RN)
@@ -75,10 +93,11 @@ def _F_matrix(s, f_n, tau_g, tau_a, tau_b):
     F[12:15, 12:15] = -np.eye(3) / tau_a
     F[15, 15] = -1.0 / tau_b
     # 16:19 magnetometer bias: random walk (F = 0)
+    F[19, 19] = -1.0 / tau_r
     return F
 
 
-def run_fusion(imu, init, baro=None, gnss=None, cfg=None, mag=None, los=None):
+def run_fusion(imu, init, baro=None, gnss=None, cfg=None, mag=None, los=None, radalt=None, dem=None):
     """Run the filter over all IMU samples.
 
     imu:  sim.ImuData (with .err SI parameters used for tuning)
@@ -87,6 +106,9 @@ def run_fusion(imu, init, baro=None, gnss=None, cfg=None, mag=None, los=None):
     gnss: SensorData with lat/lon/h/vel (optional)
     mag:  SensorData with data['m'] (N,3) sensor-frame field (uT), params['m_n'] (optional)
     los:  SensorData with data['r'] slant range to params['anchor'] (lat, lon, h) (optional)
+    radalt: SensorData with data['r'] (leading-edge range, NaN = no detection) (optional)
+    dem:  sim.Terrain used to predict the radar range; None -> flat ground at
+          cfg.radalt_ground_h (the offset state then tracks the terrain height)
     """
     cfg = cfg or FilterConfig()
     e = imu.err
@@ -98,19 +120,27 @@ def run_fusion(imu, init, baro=None, gnss=None, cfg=None, mag=None, los=None):
     t = imu.t
     N = len(t)
     s = init.copy()
-    gb = np.zeros(3); ab = np.zeros(3); bb = 0.0; bm = np.zeros(3)
+    gb = np.zeros(3); ab = np.zeros(3); bb = 0.0; bm = np.zeros(3); br = 0.0
+    if radalt is not None:
+        from .sim.radalt import closest_terrain
+        from .sim.terrain import Terrain
+        if dem is None:
+            dem = Terrain((init.lat, init.lon), base=cfg.radalt_ground_h, waves=((0.0, 1e3, 0.0, 0.0),))
+        beam = np.deg2rad(cfg.radalt_beam_deg)
+    out_br = np.zeros(N); used_r = []
     mag_noise = cfg.mag_noise_std or (mag.params["noise_std"] if mag is not None else 0.2)
 
     P = np.diag(np.concatenate((
         np.square(cfg.att0), np.full(3, cfg.vel0**2), np.square(cfg.pos0),
         np.full(3, e["gb_sta"]**2 + e["gb_dyn"]**2),
         np.full(3, e["ab_sta"]**2 + e["ab_dyn"]**2),
-        [cfg.baro_bias0**2], np.full(3, cfg.mag_bias0**2))))
+        [cfg.baro_bias0**2], np.full(3, cfg.mag_bias0**2), [cfg.radalt_bias0**2])))
     Qc = np.diag(np.concatenate((
         np.full(3, e["arw"]**2), np.full(3, e["vrw"]**2), np.zeros(3),
         np.full(3, 2 * e["gb_dyn"]**2 / e["gb_corr"]),
         np.full(3, 2 * e["ab_dyn"]**2 / e["ab_corr"]),
-        [2 * baro_drift**2 / tau_b], np.full(3, cfg.mag_bias_rw**2))))
+        [2 * baro_drift**2 / tau_b], np.full(3, cfg.mag_bias_rw**2),
+        [2 * cfg.radalt_bias_std**2 / cfg.radalt_bias_corr])))
     I = np.eye(NX)
 
     out = {k: np.zeros((N, 3)) for k in ("vel", "euler", "gb", "ab", "pos")}
@@ -124,16 +154,17 @@ def run_fusion(imu, init, baro=None, gnss=None, cfg=None, mag=None, los=None):
         out_bb[k] = bb
         out_bm[k] = bm
         out_P[k] = np.diag(P)
+        out_br[k] = br
 
     record(0)
-    jb = jg = jm = jl = 0
+    jb = jg = jm = jl = jr = 0
     for k in range(N - 1):
         dt = t[k + 1] - t[k]
         s, f_n = ins_step(s, imu.wb[k] - gb, imu.fb[k] - ab, dt)
         if k % 1000 == 0:
             s.C_nb = orthonormalize(s.C_nb)
 
-        F = _F_matrix(s, f_n, e["gb_corr"], e["ab_corr"], tau_b)
+        F = _F_matrix(s, f_n, e["gb_corr"], e["ab_corr"], tau_b, cfg.radalt_bias_corr)
         Phi = I + F * dt
         P = Phi @ P @ Phi.T + Qc * dt
 
@@ -178,6 +209,23 @@ def run_fusion(imu, init, baro=None, gnss=None, cfg=None, mag=None, los=None):
                     H_rows.append(Hl); z.append(r - los.data["r"][jl]); R.append(los.params["noise_std"] ** 2)
                 jl += 1
 
+        if radalt is not None:
+            while jr < len(radalt.t) and radalt.t[jr] < tk - cfg.eps:
+                jr += 1
+            if jr < len(radalt.t) and abs(radalt.t[jr] - tk) <= cfg.eps:
+                rm = radalt.data["r"][jr]
+                if np.isfinite(rm):
+                    n0, e0 = dem.ne(s.lat, s.lon)
+                    r_hat, u = closest_terrain(dem, float(n0), float(e0), s.h, s.C_nb, beam, n_ring=10, n_az=24)
+                    if np.isfinite(r_hat):
+                        Hr = np.zeros(NX); Hr[6:9] = -u; Hr[19] = -1.0
+                        zr = r_hat - (rm - br)
+                        Sr = Hr @ P @ Hr + cfg.radalt_noise_std**2
+                        if zr * zr <= cfg.radalt_gate**2 * Sr:            # innovation gate
+                            H_rows.append(Hr); z.append(zr); R.append(cfg.radalt_noise_std**2)
+                            used_r.append(tk)
+                jr += 1
+
         if gnss is not None:
             while jg < len(gnss.t) and gnss.t[jg] < tk - cfg.eps:
                 jg += 1
@@ -212,12 +260,13 @@ def run_fusion(imu, init, baro=None, gnss=None, cfg=None, mag=None, los=None):
             ab = ab + x[12:15]
             bb += x[15]
             bm = bm + x[16:19]
+            br += x[19]
 
         record(k + 1)
 
     pos = out["pos"]
     return FusionResult(t, pos[:, 0], pos[:, 1], pos[:, 2], out["vel"], out["euler"],
-                        out["gb"], out["ab"], out_bb, out_bm, out_P)
+                        out["gb"], out["ab"], out_bb, out_bm, out_P, out_br, np.array(used_r))
 
 
 def initial_state(ref, att_err_deg=(0.2, 0.2, 1.0), pos_err=(0.0, 0.0, 0.0), k=0):

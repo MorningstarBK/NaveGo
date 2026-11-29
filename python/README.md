@@ -25,7 +25,9 @@ pytest -q
 | `sim/baro.py` | Phong vũ kế: độ cao thật + bias + trôi Gauss-Markov + nhiễu trắng | *(mới; nằm trong roadmap của NaveGo)* |
 | `sim/mag.py` | Từ kế 3 trục: từ trường Trái Đất (F, độ từ khuynh, độ từ thiên) + bias hard-iron + nhiễu | `ins_gnss_mag.m` |
 | `sim/gnss.py` | GNSS vị trí/vận tốc, có khoảng mất tín hiệu | `gnss_gen.m`, `gnss_outage.m` |
-| `fusion.py` | EKF trạng thái lỗi 19 trạng thái, vòng kín (baro, từ kế, GNSS) | `ins-gnss/ins_gnss.m` |
+| `sim/terrain.py` | Địa hình tổng hợp (DEM) dạng tổng các sóng sin 2-D, có độ dốc giải tích | *(mới)* |
+| `sim/radalt.py` | Radar đo cao FMCW mô phỏng ở mức tín hiệu: chirp tam giác, tín hiệu phách IQ, FFT, CFAR, bám sườn trước, bộ bám α-β | *(mới)* |
+| `fusion.py` | EKF trạng thái lỗi 20 trạng thái, vòng kín (baro, từ kế, GNSS, LOS, radar đo cao + DEM) | `ins-gnss/ins_gnss.m` |
 | `metrics.py`, `allan.py` | Sai số/RMSE, độ lệch Allan | `performance-analysis/`, `allan-variance/` |
 
 ## Mô hình lọc
@@ -111,3 +113,42 @@ Kết quả Monte Carlo 12 lần (trung vị; IMU industrial; GNSS chỉ có tro
 | Cố định | IMU + LOS | 200 | 395 | 289 | 7.2 | 200 | 0.12 | 169.6 | 0.183 | 1.358 | 47–383 |
 
 ![LOS](docs/figures/f12_los.png)
+
+## Radar đo cao vô tuyến FMCW (`sim/radalt.py`) và tích hợp với IMU
+
+```bash
+python examples/example_radalt.py                  # IMU tactical, GNSS mất 200–500 s
+python examples/example_radalt.py --imu industrial --no-plot
+```
+
+**Thuật toán bên trong radar**, mỗi chu kỳ đo (10 Hz):
+
+1. **Cảnh**: anten (trục = trục +z thân, hướng xuống) chiếu xuống địa hình. Vùng chiếu xạ được lấy mẫu bằng các tia (lấy mẫu phân tầng theo khoảng cách quanh điểm gần nhất). Mỗi tia là một tán xạ có công suất ∝ G²(θ)·σ0(góc tới)/(R²·cos góc tới), tức phương trình radar giới hạn bởi búp sóng. σ0 lấy theo mô hình Kirchhoff (phản xạ gần gương mạnh), biên độ mang speckle Rayleigh.
+2. **Phát FMCW tam giác** (4,3 GHz, B = 150 MHz, T = 1,024 ms). Tín hiệu phách sau trộn: f_up = 2SR/c + 2Ṙ/λ, f_down = 2SR/c − 2Ṙ/λ, với S = B/T. Có nhiễu máy thu và SNR ∝ 1/R².
+3. **Cửa sổ Hann + FFT đệm 0 (×4)**, rồi lấy trung bình không kết hợp 8 lần quét. Phổ thu được chính là profile khoảng cách, với độ phân giải c/2B = 1 m.
+4. **CFAR**: ước lượng nền nhiễu từ trung vị của phổ, ngưỡng đặt cao hơn nền 8 dB.
+5. **Bám sườn trước (leading edge)**: lấy ô vượt ngưỡng đầu tiên, leo lên đỉnh cục bộ, rồi nội suy điểm cắt 50 %. Trừ đi offset đã hiệu chuẩn trên mặt đất phẳng. Như vậy radar đo **địa hình gần nhất trong búp sóng**, không phải đỉnh phổ.
+6. **Ghép up/down**: R = (R_up + R_down)/2 để triệt ghép nối khoảng cách–Doppler.
+7. **Bộ bám α-β** với cổng khoảng cách, chế độ coasting, phát hiện mất bám và bắt lại.
+
+Sai số so với khoảng cách thật tới điểm gần nhất: trên mặt phẳng ≈ 0,0 ± 0,26 m; trên địa hình gồ ghề ≈ 0,3 ± 0,7 m. Chế độ `mode="peak"` (bám đỉnh phổ) để so sánh cho sai số ≈ 6,6 ± 6,4 m.
+
+**Tích hợp trong EKF** (trạng thái thứ 20 là offset radar/DEM, mô hình Gauss-Markov): bộ lọc dò tia trên DEM từ vị trí và tư thế INS để tìm điểm gần nhất trong búp sóng, được r̂ = |p_c − p|. Phép đo `z = r̂ − (r_đo − b̂) = −uᵀδp − δb`, với u là vector đơn vị tới điểm đó (theo định lý bao hình). Phép đo bị loại khi innovation vượt cổng 3σ. Khi địa hình dốc, u có thành phần ngang, nên radar quan sát được cả vị trí ngang. Đây chính là TRN kiểu SITAN. Nếu không có DEM, mặt đất được coi là phẳng và trạng thái offset bám theo cao độ địa hình.
+
+Kết quả 1 lần chạy (RMSE trong lúc mất GNSS 300 s, AGL 250–450 m, DEM lệch 2 m):
+
+| Hỗ trợ | IMU tactical: độ cao (m) | IMU tactical: ngang (m) | IMU industrial: độ cao (m) | IMU industrial: ngang (m) |
+|---|---|---|---|---|
+| INS+GNSS | 2,11 | 148 | 8,27 | 199 |
+| + Baro | 0,33 | 92 | 0,33 | 170 |
+| + Radar (không DEM) | 2,02 | 138 | 8,63 | 232 |
+| + Baro + Radar (không DEM) | 0,33 | 145 | 0,32 | 101 |
+| + Radar + DEM (TRN) | 2,41 | **4,0** | 4,53 | 181 |
+| + Baro + Radar + DEM | **0,53** | **4,2** | 0,43 | 171 |
+
+Nhận xét:
+- Không có DEM, radar chỉ cho độ cao so với mặt đất (AGL), không cho độ cao tuyệt đối, nên không giúp được độ cao hay vị trí ngang.
+- Có DEM, radar giữ được vị trí ngang, với điều kiện sai số INS nhỏ hơn khoảng 1/4 bước sóng địa hình. EKF tuyến tính hóa sẽ hỏng nếu IMU trôi nhanh (trường hợp industrial). Khi đó cần bộ lọc hạt hoặc TERCOM để bắt lại vị trí.
+- Baro tách được độ cao tuyệt đối khỏi bias DEM/radar.
+
+![Radar đo cao](docs/figures/f13_radalt.png)

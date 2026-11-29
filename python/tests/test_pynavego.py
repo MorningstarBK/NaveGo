@@ -100,3 +100,32 @@ def test_los_range_reduces_drift(ref):
     e0 = nav_errors(run_fusion(imu, init, gnss=gnss), ref)
     e1 = nav_errors(run_fusion(imu, init, gnss=gnss, los=los), ref)
     assert rmse(e1["horizontal"]) < rmse(e0["horizontal"])
+
+
+def test_fmcw_radalt_flat_ground_unbiased():
+    from pynavego.sim import FmcwRadarAltimeter, Terrain
+    flat = Terrain((0.0, 0.0), waves=((0.0, 1e3, 0.0, 0.0),))
+    alt = FmcwRadarAltimeter(dict(bias=0.0), seed=1)
+    C = euler2dcm(np.deg2rad(5.0), np.deg2rad(-3.0), 0.0)
+    r = []
+    for k in range(60):
+        alt.reset()
+        r.append(alt.measure(10.0 * k, 0.0, 250.0, C, np.array([30.0, 0.0, 3.0]), flat, 0.1)["r"])
+    r = np.array(r)
+    # leading edge = closest ground = vertical height (tilt inside the beam); Doppler cancelled
+    assert abs(np.mean(r) - 250.0) < 0.3 and np.std(r) < 0.6
+
+
+def test_radalt_dem_bounds_altitude_and_position():
+    from pynavego.sim import Terrain, simulate_radalt
+    ref = generate_trajectory(duration=150.0, h0=300.0)
+    terrain = Terrain((ref.lat[0], ref.lon[0]))
+    imu, _ = simulate_imu(ref, "tactical", seed=0)
+    gnss = simulate_gnss(ref, outages=[(60.0, 150.0)], seed=2)
+    rad = simulate_radalt(ref, terrain, dict(freq=5.0), seed=7)
+    init = initial_state(ref)
+    m = ref.t >= 60.0
+    e0 = nav_errors(run_fusion(imu, init, gnss=gnss), ref)
+    e1 = nav_errors(run_fusion(imu, init, gnss=gnss, radalt=rad, dem=terrain.with_bias(2.0)), ref)
+    assert rmse(e1["h"], m) < 1.5
+    assert rmse(e1["horizontal"], m) < rmse(e0["horizontal"], m)
