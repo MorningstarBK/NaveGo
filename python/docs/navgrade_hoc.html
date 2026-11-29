@@ -1,0 +1,444 @@
+<title>Định vị 24 giờ không GNSS</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Be+Vietnam+Pro:wght@400;500;700;800&family=JetBrains+Mono:wght@400;600&display=swap" rel="stylesheet">
+<style>
+/* VOICE everyday: study material for new engineers
+   IDEA a nautical chart: soundings-blue water, magenta navigation ink, depth contours
+   PICTURE hero: 95 % error radius over 24 h for four IMU set-ups against the 1 NM ring; later a working gimbal demo
+   COLOUR white chart paper, navy ink, sea blue, chart magenta for what matters
+   TYPE Be Vietnam Pro 800 display + Be Vietnam Pro text, JetBrains Mono for formulas
+   LAYOUT laptop: title and verdict left, chart right; phone: title, chart, verdict */
+:root{color-scheme:light dark;--bg:light-dark(#ffffff,#0c1626);--ink:light-dark(#12233d,#e6eef8);--mute:light-dark(#4a5b73,#9fb0c6);--sea:light-dark(#d8eaf5,#13294a);--sea2:light-dark(#a9cfe6,#24497a);--line:light-dark(#c9d6e3,#2a3d58);--mag:light-dark(#b3176e,#ff6fb5);--blue:light-dark(#1f5fa8,#6fb0ff);--ok:light-dark(#1b7a4a,#5fd39a);--card:light-dark(#f3f8fc,#112038)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16.5px/1.6 "Be Vietnam Pro",system-ui,sans-serif;overflow-x:clip}
+.band{padding-block:clamp(28px,4vw,56px);padding-left:max(5vw,16px,env(safe-area-inset-left,0px));padding-right:max(5vw,16px,env(safe-area-inset-right,0px))}
+.wrap{max-width:1180px;margin:0 auto}
+.sea{background:var(--sea)}
+h1{font-weight:800;font-size:clamp(34px,4.6vw,52px);line-height:1.06;letter-spacing:-.02em;margin:0 0 14px}
+h2{font-weight:800;font-size:clamp(24px,2.8vw,32px);line-height:1.15;letter-spacing:-.015em;margin:0 0 12px}
+h3{font-size:18px;margin:18px 0 6px}
+p{margin:0 0 12px;max-width:70ch}
+code,.mono{font-family:"JetBrains Mono",ui-monospace,monospace;font-size:14px}
+pre{background:var(--card);border:1px solid var(--line);border-radius:8px;padding:12px 14px;overflow-x:auto;font-size:14px;margin:8px 0 14px}
+.hero{display:grid;gap:28px;grid-template-columns:minmax(0,1fr)}
+@media(min-width:900px){.hero{grid-template-columns:minmax(0,.9fr) minmax(0,1.25fr);align-items:stretch}}
+.lede{font-size:18px;color:var(--mute)}
+.verdict{border-left:4px solid var(--mag);padding:6px 0 6px 14px;margin:18px 0}
+.verdict b{color:var(--mag)}
+.nums{display:grid;grid-template-columns:repeat(auto-fit,minmax(8.5em,1fr));gap:14px;margin-top:18px}
+.nums div{border-top:1px solid var(--line);padding-top:8px}
+.nums strong{display:block;font-size:28px;font-weight:800;line-height:1.1;white-space:nowrap}
+.nums span{font-size:13.5px;color:var(--mute)}
+.fig{position:relative;min-height:380px}
+.fig>svg{position:absolute;inset:0;width:100%;height:100%}
+svg text{font-family:"Be Vietnam Pro",sans-serif;font-size:13px;fill:var(--ink);paint-order:stroke;stroke:var(--bg);stroke-width:4px}
+.two{display:grid;gap:28px;grid-template-columns:minmax(0,1fr)}
+@media(min-width:860px){.two{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}}
+.gloss{display:grid;gap:10px 22px;grid-template-columns:repeat(auto-fit,minmax(15em,1fr))}
+.gloss div{padding:10px 0;border-bottom:1px solid var(--line)}
+.gloss b{display:block}
+.chain{display:grid;gap:10px;grid-template-columns:repeat(auto-fit,minmax(10em,1fr));margin:14px 0}
+.chain div{background:var(--bg);border:1px solid var(--sea2);border-radius:8px;padding:12px;position:relative}
+.chain b{display:block;font-size:20px;color:var(--blue);white-space:nowrap}
+.chain span{font-size:14px;color:var(--mute)}
+.demo{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:16px;display:grid;gap:16px;grid-template-columns:minmax(0,1fr)}
+@media(min-width:760px){.demo{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}}
+.demo .fig{min-height:300px}
+.seg{display:flex;flex-wrap:wrap;gap:8px;margin-bottom:12px}
+button{font:inherit;font-size:15px;min-height:44px;padding:8px 14px;border-radius:8px;border:1px solid var(--sea2);background:var(--bg);color:var(--ink);cursor:pointer}
+button:hover{border-color:var(--blue)}
+button:focus-visible{outline:3px solid var(--mag);outline-offset:2px}
+button[aria-pressed=true]{background:var(--blue);border-color:var(--blue);color:#fff}
+.bars .row{display:grid;grid-template-columns:2.2em minmax(0,1fr) 4.2em;gap:8px;align-items:center;margin:6px 0;font-size:14px}
+.track{height:16px;background:var(--bg);border:1px solid var(--line);border-radius:3px;position:relative}
+.track i{position:absolute;top:0;bottom:0;background:var(--blue)}
+.track i.avg{background:var(--mag)}
+.track::after{content:"";position:absolute;left:50%;top:-3px;bottom:-3px;border-left:1px solid var(--mute)}
+.small{font-size:14px;color:var(--mute)}
+.legend{display:flex;flex-wrap:wrap;gap:6px 18px;font-size:14px;margin:6px 0 8px}
+.legend span{display:inline-flex;align-items:center;gap:6px;white-space:nowrap}
+.pipe{display:grid;gap:10px;grid-template-columns:repeat(auto-fit,minmax(12em,1fr));counter-reset:s}
+.pipe div{border:1px solid var(--line);border-radius:10px;padding:14px;background:var(--bg)}
+.pipe b{display:block;margin-bottom:4px}
+.pipe code{font-size:12.5px;color:var(--mute)}
+.scroll{overflow-x:auto}
+table{border-collapse:collapse;width:100%;font-size:15px}
+th,td{text-align:left;padding:8px 10px;border-bottom:1px solid var(--line);vertical-align:top}
+th{font-weight:700}
+td.n,th.n{text-align:right;white-space:nowrap;font-variant-numeric:tabular-nums}
+tr.win td{background:color-mix(in srgb,var(--ok) 12%,transparent)}
+.bud .row{display:grid;grid-template-columns:minmax(9em,15em) minmax(0,1fr) 4.5em;gap:10px;align-items:center;margin:5px 0;font-size:14.5px}
+.bud .bar{height:18px;background:var(--sea2);border-radius:2px}
+.bud .bar.top{background:var(--mag)}
+.bud .v{text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}
+.callout{background:var(--bg);border:1px solid var(--mag);border-radius:10px;padding:14px 16px;margin:14px 0}
+details{border-top:1px solid var(--line);padding:10px 0}
+summary{cursor:pointer;font-weight:700;min-height:28px}
+details>div{padding-top:8px}
+.mem{display:grid;gap:12px;grid-template-columns:repeat(auto-fit,minmax(14em,1fr));padding:0;margin:0;list-style:none}
+.mem li{border-top:3px solid var(--mag);padding-top:8px}
+img.res{width:100%;border:1px solid var(--line);border-radius:8px;background:#fff}
+@media(max-width:600px){table{font-size:13px}th,td{padding:6px 4px}.bud .row{grid-template-columns:minmax(0,1fr) 4em}.bud .bar{grid-column:1/-1;grid-row:2}.stack thead{display:none}.stack tr{display:grid;padding-block:10px}.stack td{display:flex;justify-content:space-between;gap:12px;border:0}.stack td::before{content:attr(data-l);font-weight:700}}
+</style>
+
+<header class="band">
+ <div class="wrap hero">
+  <div>
+   <h1>Định vị 24 giờ không GNSS: sai số dưới 1 hải lý</h1>
+   <p class="lede">Tài liệu nhập môn cho kỹ sư mới ra trường. Đọc trong khoảng 30 phút, bạn sẽ hiểu vì sao một hệ quán tính tốt vẫn trôi, làm cách nào kéo sai số 24 giờ xuống dưới 1852 m, và những con số nào quyết định kết quả.</p>
+   <div class="verdict">Kết luận: <b>đạt được 1 NM/24 h</b> với IMU ở đỉnh dải navigation-grade, <b>lật quay IMU theo hai trục</b>, căn chỉnh có GNSS ít nhất 4 giờ và bù bản đồ trọng trường. Cùng IMU đó nếu gắn cố định: sai số trung vị 2,5 km, có lượt tới 7,4 km.</div>
+   <div class="nums">
+    <div><strong>8/8</strong><span>lượt mô phỏng dưới 1 NM (cấu hình tốt nhất)</span></div>
+    <div><strong>518 m</strong><span>sai số trung vị sau 24 h</span></div>
+    <div><strong>0,96 NM</strong><span>bán kính 95 % bộ lọc dự báo</span></div>
+   </div>
+  </div>
+  <figure style="margin:0">
+   <div class="fig" id="hero" role="img" aria-label="Bán kính sai số 95 % theo thời gian của bốn cấu hình IMU so với đường 1 hải lý"></div>
+   <div class="legend" id="legend"></div>
+   <figcaption class="small">Bán kính sai số 95 % (hải lý) do bộ lọc Kalman dự báo, tính từ lúc mất GNSS; số ở cuối đường là giá trị tại 24 h. Dữ liệu: Monte Carlo trong <code>docs/navgrade_mc.json</code>.</figcaption>
+  </figure>
+ </div>
+</header>
+
+<section class="band sea">
+ <div class="wrap">
+  <h2>1. Bài toán trong một phút</h2>
+  <div class="two">
+   <div>
+    <p>Hệ dẫn đường quán tính (<b>INS</b>) dùng con quay (gyro) để biết mình đang quay hướng nào, và gia tốc kế để đo gia tốc. Lấy tích phân gia tốc được vận tốc, tích phân vận tốc được vị trí. INS không cần tín hiệu bên ngoài nên không bị gây nhiễu (jamming), nhưng <b>mọi sai số nhỏ đều bị cộng dồn theo thời gian</b>.</p>
+    <p>Kịch bản: tàu neo ở cảng 4 giờ, có GNSS để căn chỉnh. Sau đó tàu chạy 24 giờ với tốc độ 12 hải lý/giờ, đổi hướng 6 lần, trên biển có sóng, <b>không có GNSS</b>. Yêu cầu: sai số vị trí ngang cuối hành trình nhỏ hơn 1 hải lý (NM) = 1852 m.</p>
+   </div>
+   <div>
+    <p>Yêu cầu này khắt khe đến mức nào? Tàu đi khoảng 530 km, nên 1852 m chỉ là <b>0,35 % quãng đường</b>. Quy về con quay: một sai số hướng không đổi ε gây trôi vị trí khoảng R·ε mỗi giây (R là bán kính Trái Đất). Để trôi không quá 1852 m trong 86 400 s:</p>
+    <pre>ε ≤ 1852 / (6,37·10⁶ × 86 400) ≈ 3,4·10⁻⁹ rad/s ≈ 0,0007 °/h</pre>
+    <p>Một con quay navigation-grade thông thường có độ trôi 0,003–0,01 °/h, tức <b>tệ hơn mức cần 5–15 lần</b>. Đây là mâu thuẫn mà toàn bộ thiết kế phải giải quyết.</p>
+   </div>
+  </div>
+ </div>
+</section>
+
+<section class="band">
+ <div class="wrap">
+  <h2>2. Mười thuật ngữ cần biết</h2>
+  <div class="gloss">
+   <div><b>IMU</b>3 con quay + 3 gia tốc kế gắn trên một khối.</div>
+   <div><b>Bias</b>Sai số lệch không đổi (hoặc trôi chậm) của cảm biến. Đơn vị gyro: °/h; gia tốc kế: µg.</div>
+   <div><b>ARW</b>Angle Random Walk: nhiễu trắng của gyro, làm góc "đi ngẫu nhiên" tăng theo √t. Đơn vị °/√h.</div>
+   <div><b>Hệ NED</b>Hệ tọa độ địa phương Bắc–Đông–Xuống, nơi INS tính vận tốc và vị trí.</div>
+   <div><b>Dao động Schuler</b>Sai số ngang của INS dao động với chu kỳ 2π√(R/g) ≈ 84 phút, giống một con lắc dài bằng bán kính Trái Đất.</div>
+   <div><b>Bộ lọc Kalman</b>Thuật toán ước lượng sai số INS và sai số cảm biến từ phép đo bên ngoài (GNSS), kèm độ bất định σ của chính nó.</div>
+   <div><b>RINS</b>Rotary INS: IMU đặt trên bàn quay để lật định kỳ, triệt tiêu bias. Đây là chìa khóa của bài toán.</div>
+   <div><b>Độ lệch dây dọi (DOV)</b>Góc giữa phương trọng lực thật và phương trọng lực của mô hình Trái Đất, cỡ vài giây cung.</div>
+   <div><b>DRMS, CEP, 95 %</b>Ba cách nói "sai số bao nhiêu". CEP = bán kính chứa 50 % lần chạy (≈ 0,83·DRMS); bán kính 95 % ≈ 1,73·DRMS.</div>
+   <div><b>Monte Carlo</b>Chạy mô phỏng nhiều lần, mỗi lần một bộ sai số ngẫu nhiên khác nhau, để xem phân bố kết quả.</div>
+  </div>
+ </div>
+</section>
+
+<section class="band sea">
+ <div class="wrap">
+  <h2>3. Sai số nhỏ thành sai số lớn như thế nào</h2>
+  <p>Theo dõi một bias gyro 0,01 °/h qua từng bước. Mỗi bước là một phép nhân đơn giản:</p>
+  <div class="chain">
+   <div><b>0,01 °/h</b><span>bias gyro = 4,8·10⁻⁸ rad/s</span></div>
+   <div><b>nghiêng</b><span>INS tưởng mặt phẳng ngang hơi lệch, nên một phần trọng lực g "rò" vào kênh ngang</span></div>
+   <div><b>× R = 0,31 m/s</b><span>sai số vận tốc tương đương</span></div>
+   <div><b>≈ 1,1 km/giờ</b><span>sai số vị trí, cỡ <b>1 NM mỗi giờ</b></span></div>
+  </div>
+  <div class="two">
+   <div>
+    <h3>Ba "đồng hồ" trong sai số INS</h3>
+    <p><b>84 phút (Schuler).</b> Một sai số gia tốc kế hoặc độ nghiêng ban đầu không làm vị trí trôi mãi, mà gây dao động với biên độ ≈ R·b/g. Ví dụ bias 30 µg cho biên độ ~190 m. Loại này tương đối vô hại.</p>
+    <p><b>24 giờ (Earth loop).</b> Sai số gyro tương tác với tốc độ quay của Trái Đất, tạo dao động chu kỳ một ngày có biên độ R·ε/Ω, kèm thành phần trôi kinh độ tăng tuyến tính. Đây là thứ cần chặn.</p>
+    <p><b>Kênh đứng.</b> Độ cao không ổn định: sai số độ cao làm sai trọng lực theo hướng khuếch đại chính nó (δḧ = 2g/R·δh). Kênh này luôn cần một phép đo độ cao bên ngoài.</p>
+   </div>
+   <div>
+    <h3>Vì sao tích phân "khuếch đại" sai số</h3>
+    <p>Bias là sai số <b>có hệ thống</b>: nó cùng dấu mãi, nên tích phân làm nó tăng theo t. Nhiễu trắng (ARW) đổi dấu ngẫu nhiên nên chỉ tăng theo √t, chậm hơn nhiều.</p>
+    <p>Từ đó có một ý tưởng: nếu buộc được bias <b>đổi dấu định kỳ</b>, nó sẽ ứng xử như nhiễu và tự triệt tiêu khi lấy tích phân. Ta không thay đổi được cảm biến, nhưng có thể <b>xoay cảm biến</b>. Đó là nội dung phần tiếp theo.</p>
+   </div>
+  </div>
+ </div>
+</section>
+
+<section class="band">
+ <div class="wrap">
+  <h2>4. Ý tưởng chính: lật IMU để bias tự triệt tiêu</h2>
+  <p>Bias gắn với khối IMU. Khi lật khối IMU 180°, cùng một bias sẽ chỉ theo hướng ngược lại trong hệ NED. Nếu IMU dành thời gian bằng nhau ở các hướng đối xứng, <b>trung bình bias trong hệ NED bằng 0</b>. Thử với ba chế độ dưới đây và bấm "Bước tiếp" (chuỗi 8 bước dùng trong mô phỏng: z+ x+ z− x− z− x− z+ x+, mỗi bước lật 180° trong 10 s rồi dừng 50 s).</p>
+  <div class="demo">
+   <div>
+    <div class="seg" role="group" aria-label="Chế độ quay">
+     <button id="m-dual" aria-pressed="true">Quay 2 trục</button>
+     <button id="m-single" aria-pressed="false">Quay 1 trục (z)</button>
+     <button id="m-none" aria-pressed="false">Không quay</button>
+    </div>
+    <div class="fig" id="gim" role="img" aria-label="Khối IMU và hướng của bias ở bước hiện tại"></div>
+    <div class="seg" style="margin-top:12px"><button id="next">Bước tiếp ▸</button><button id="run">Chạy 8 bước</button><button id="reset">Đặt lại</button></div>
+   </div>
+   <div>
+    <p class="small" id="stepinfo"></p>
+    <div class="bars" id="bars"></div>
+    <p class="small">Thanh xanh: bias nhìn trong hệ NED ở vị trí hiện tại. Thanh hồng: <b>trung bình tích lũy</b>, chính là phần thực sự làm vị trí trôi. Bias trong khung cảm biến giả định là (x, y, z) = (+0,6; +0,4; +0,8) đơn vị.</p>
+    <div class="callout" id="verdict"></div>
+   </div>
+  </div>
+  <p style="margin-top:16px">Hai chi tiết quan trọng: (1) mỗi trục quay <b>tiến rồi lùi cùng một góc</b>, nên sai số hệ số tỷ lệ × tốc độ quay cũng tự triệt tiêu sau mỗi chu kỳ 8 phút; (2) chỉ quay quanh trục đứng z thì bias của chính trục z <b>không đổi dấu</b>. Vì vậy quay 1 trục kém hơn hẳn (mục 8).</p>
+ </div>
+</section>
+
+<section class="band sea">
+ <div class="wrap">
+  <h2>5. Hệ thống gồm năm khối</h2>
+  <p>Mô phỏng tách rõ "thế giới thật" (khối 1–2) và "cái máy biết" (khối 3–5). Nhờ vậy ta luôn so được kết quả định vị với sự thật tuyệt đối.</p>
+  <div class="pipe">
+   <div><b>1. Quỹ đạo thật</b>Tàu, sóng, bàn quay, Trái Đất WGS-84 và nhiễu loạn trọng trường, viết bằng công thức giải tích.<br><code>ship.py · rotation.py · earth.py</code></div>
+   <div><b>2. Cảm biến thật</b>Tích phân Gauss–Legendre ra Δθ, Δv lý tưởng, rồi cộng 12 loại sai số IMU.<br><code>truth.py · imu_model.py</code></div>
+   <div><b>3. Strapdown</b>100 Hz: bù coning/sculling. 10 Hz: trọng lực, Coriolis, cập nhật vị trí.<br><code>strapdown.py</code></div>
+   <div><b>4. Kalman 31 trạng thái</b>Ước lượng sai số dẫn đường, bias, hệ số tỷ lệ, lệch trục, trọng trường; đưa hiệu chỉnh ngược vào INS.<br><code>kalman.py</code></div>
+   <div><b>5. Phép đo hỗ trợ</b>GNSS khi neo (4 h). Sau đó chỉ có tham chiếu độ cao cho kênh đứng.<br><code>navigator.py</code></div>
+  </div>
+ </div>
+</section>
+
+<section class="band">
+ <div class="wrap">
+  <h2>6. Các hiệu ứng vật lý: cái nào lớn, cái nào bỏ qua được</h2>
+  <p>"Tính hết hiệu ứng vật lý" không có nghĩa là đưa mọi thứ vào. Nó có nghĩa là <b>ước lượng độ lớn của từng thứ</b>, rồi giữ lại cái nào vượt ngưỡng. Ngưỡng ở đây là độ trôi gyro hiệu dụng cỡ 10⁻⁴ °/h ≈ 5·10⁻¹⁰ rad/s.</p>
+  <div class="scroll"><table class="stack">
+   <thead><tr><th>Hiệu ứng</th><th>Vì sao quan trọng</th><th>Xử lý</th></tr></thead>
+   <tbody>
+    <tr><td data-l="Hiệu ứng">Trái Đất quay 7,29·10⁻⁵ rad/s</td><td data-l="Quan trọng">Lớn gấp ~10⁵ lần ngưỡng; gyro đo cả chuyển động này</td><td data-l="Xử lý">Mô hình đầy đủ, kể cả Coriolis</td></tr>
+    <tr><td data-l="Hiệu ứng">Hình elip của Trái Đất</td><td data-l="Quan trọng">Bán kính cong đổi theo vĩ độ, ảnh hưởng tốc độ đổi vĩ/kinh độ</td><td data-l="Xử lý">WGS-84, R_M và R_N</td></tr>
+    <tr><td data-l="Hiệu ứng">Trọng lực thay đổi theo vĩ độ, độ cao</td><td data-l="Quan trọng">Chênh 0,05 m/s² giữa xích đạo và cực</td><td data-l="Xử lý">Công thức Somigliana + hạng độ cao bậc 2</td></tr>
+    <tr><td data-l="Hiệu ứng">Độ lệch dây dọi, dị thường trọng lực</td><td data-l="Quan trọng">1,5″ ≈ 7 µg: bằng bias gia tốc kế tốt và <b>không lật quay triệt tiêu được</b></td><td data-l="Xử lý">Bù bằng bản đồ + 3 trạng thái Kalman</td></tr>
+    <tr><td data-l="Hiệu ứng">Size effect của gia tốc kế</td><td data-l="Quan trọng">Lệch tâm 25 mm, quay 36°/s → gia tốc hướng tâm ~1 mg</td><td data-l="Xử lý">Bù theo tốc độ góc đo được</td></tr>
+    <tr><td data-l="Hiệu ứng">Sóng biển, tàu đổi hướng</td><td data-l="Quan trọng">Gây coning/sculling, phá thế đối xứng của chuỗi quay</td><td data-l="Xử lý">Thuật toán bậc cao, ước lượng hệ số tỷ lệ</td></tr>
+    <tr><td data-l="Hiệu ứng">Tuế sai, chương động, chuyển động cực</td><td data-l="Quan trọng">~10⁻¹² rad/s, nhỏ hơn ngưỡng hơn 60 lần</td><td data-l="Xử lý">Bỏ qua</td></tr>
+    <tr><td data-l="Hiệu ứng">Tương đối tính, thủy triều Trái Đất rắn</td><td data-l="Quan trọng">~10⁻¹² rad/s; độ lệch dây dọi thủy triều ~0,02″</td><td data-l="Xử lý">Bỏ qua</td></tr>
+   </tbody>
+  </table></div>
+  <h3>12 loại sai số của IMU được mô phỏng</h3>
+  <p>Bias lúc bật máy · bất ổn định bias · rate random walk · trôi nhiệt · ARW/VRW (nhiễu trắng) · hệ số tỷ lệ · lệch trục · độ nhạy g của gyro · phi tuyến bậc 2 của gia tốc kế · lượng tử hóa · size effect · sai số hiệu chuẩn cánh tay đòn. Ba preset dưới đây chỉ khác nhau ở độ lớn:</p>
+  <div class="scroll"><table>
+   <thead><tr><th>Preset</th><th class="n">Bias gyro</th><th class="n">ARW</th><th class="n">Bias gia tốc kế</th><th>Hình dung</th></tr></thead>
+   <tbody>
+    <tr><td><code>nav</code></td><td class="n">0,01 °/h</td><td class="n">0,002 °/√h</td><td class="n">50 µg</td><td>IMU máy bay thương mại</td></tr>
+    <tr><td><code>nav_high</code></td><td class="n">0,005 °/h</td><td class="n">0,0008 °/√h</td><td class="n">30 µg</td><td>navigation cao cấp</td></tr>
+    <tr><td><code>nav_marine</code></td><td class="n">0,005 °/h</td><td class="n">0,0005 °/√h</td><td class="n">30 µg</td><td>đỉnh dải navigation, lớp INS hàng hải</td></tr>
+   </tbody>
+  </table></div>
+ </div>
+</section>
+
+<section class="band sea">
+ <div class="wrap two">
+  <div>
+   <h2>7. Bộ lọc Kalman và một bài học đắt giá</h2>
+   <p>Bộ lọc không đoán vị trí trực tiếp. Nó đoán <b>sai số</b> của INS (31 con số), rồi trừ chúng khỏi INS sau mỗi lần cập nhật. Gồm: sai số tư thế, vận tốc, vị trí (9); bias gyro và gia tốc kế (6); hệ số tỷ lệ và lệch trục gyro (9); hệ số tỷ lệ gia tốc kế (3); bias độ cao (1); nhiễu loạn trọng trường (3).</p>
+   <p>Trong 4 giờ neo ở cảng, GNSS cho biết tàu đứng yên ở đâu. Vì IMU đang lật, mỗi bias "hiện ra" theo một kiểu riêng, nên bộ lọc tách được chúng ra. Đây gọi là <b>hiệu chuẩn trong lúc vận hành</b>. Thời gian dài giúp ước lượng hướng Bắc chính xác hơn: σ_ψ ≈ ARW / (Ω·cos L·√T), tức khoảng 7″ sau 1 giờ và 3,5″ sau 4 giờ với <code>nav_marine</code>.</p>
+  </div>
+  <div>
+   <div class="callout">
+    <h3 style="margin-top:0">Bài học: khi bộ lọc thiếu một trạng thái</h3>
+    <p>Phiên bản đầu chưa có trạng thái trọng trường. Một dị thường trọng lực theo phương đứng, chỉ 8 mGal, đã gây <b>2,3 km sai số ngang sau 1 giờ</b>.</p>
+    <p>Nguyên nhân: bộ lọc buộc phải giải thích sai số gia tốc theo phương đứng bằng thứ nó có, tức bias gia tốc kế. Nhưng bias đó gắn với khối IMU đang lật, nên ước lượng sai bị xoay sang phương ngang.</p>
+    <p style="margin:0">Thêm 3 trạng thái trọng trường thì sai số đó còn 48 m. Nguyên tắc rút ra: <b>mọi sai số đáng kể phải có chỗ trong mô hình</b>, nếu không bộ lọc sẽ đổ lỗi cho nhầm trạng thái.</p>
+   </div>
+   <p class="small">Cách tìm ra lỗi: bật từng nguồn sai số một, chạy 2 giờ, so sai số thật với σ của bộ lọc. Nguồn nào vượt xa σ là nguồn có vấn đề.</p>
+  </div>
+ </div>
+</section>
+
+<section class="band">
+ <div class="wrap">
+  <h2>8. Ngân sách sai số: tiền "1852 m" được tiêu vào đâu</h2>
+  <p>Sai số tổng là căn của tổng bình phương các thành phần độc lập. Kỹ thuật <b>phân tích độ nhạy hiệp phương sai</b> giữ nguyên bộ lọc rồi lan truyền riêng từng nguồn, nên biết chính xác mỗi nguồn đóng góp bao nhiêu (σ ngang sau 24 h, cấu hình <code>nav_marine</code>, tổng 1030 m):</p>
+  <div class="bud" id="bud"></div>
+  <div class="two" style="margin-top:18px">
+   <div>
+    <h3>Đọc ngân sách thế nào</h3>
+    <p><b>Bias gyro chỉ còn 27 m.</b> Kẻ thù số một ban đầu đã bị lật quay vô hiệu hóa.</p>
+    <p><b>Ba nguồn còn lại chiếm gần hết:</b> hệ số tỷ lệ/lệch trục gyro (tàu đổi hướng làm phép triệt tiêu không hoàn hảo), ARW (nhiễu trắng, không lật quay nào khử được) và trọng trường dư (không thể điều chế).</p>
+   </div>
+   <div>
+    <h3>Dùng để ra quyết định</h3>
+    <p>Muốn tốt hơn thì tấn công nguồn lớn nhất. Giảm bias gia tốc kế 10 lần gần như không thay đổi gì, vì nó chỉ đóng góp 17 m.</p>
+    <p>Từ <code>nav_high</code> lên <code>nav_marine</code>, ARW giảm từ 0,0008 xuống 0,0005 °/√h. Phần đóng góp của ARW giảm 977 → 620 m, kéo tổng từ 1285 xuống 1030 m.</p>
+   </div>
+  </div>
+ </div>
+</section>
+
+<section class="band sea">
+ <div class="wrap">
+  <h2>9. Kết quả Monte Carlo: 36 lượt, mỗi lượt 28 giờ mô phỏng</h2>
+  <div class="scroll"><table class="stack">
+   <thead><tr><th>Cấu hình</th><th class="n">Lượt</th><th class="n">Trung vị 24 h</th><th class="n">Lớn nhất 24 h</th><th class="n">Dưới 1 NM</th><th class="n">95 % (lọc)</th></tr></thead>
+   <tbody>
+    <tr class="win"><td data-l="Cấu hình"><code>nav_marine</code>, quay 2 trục, căn chỉnh 4 h</td><td class="n" data-l="Lượt">8</td><td class="n" data-l="Trung vị">518 m</td><td class="n" data-l="Lớn nhất">1331 m</td><td class="n" data-l="< 1 NM">8/8</td><td class="n" data-l="95 %">0,96 NM</td></tr>
+    <tr><td data-l="Cấu hình"><code>nav_high</code>, quay 2 trục, căn chỉnh 4 h</td><td class="n" data-l="Lượt">8</td><td class="n" data-l="Trung vị">742 m</td><td class="n" data-l="Lớn nhất">1767 m</td><td class="n" data-l="< 1 NM">8/8</td><td class="n" data-l="95 %">1,20 NM</td></tr>
+    <tr><td data-l="Cấu hình"><code>nav_high</code>, quay 2 trục, căn chỉnh 1 h</td><td class="n" data-l="Lượt">8</td><td class="n" data-l="Trung vị">1411 m</td><td class="n" data-l="Lớn nhất">3677 m</td><td class="n" data-l="< 1 NM">5/8</td><td class="n" data-l="95 %">1,82 NM</td></tr>
+    <tr><td data-l="Cấu hình"><code>nav</code>, quay 2 trục, căn chỉnh 4 h</td><td class="n" data-l="Lượt">4</td><td class="n" data-l="Trung vị">1217 m</td><td class="n" data-l="Lớn nhất">2742 m</td><td class="n" data-l="< 1 NM">3/4</td><td class="n" data-l="95 %">2,64 NM</td></tr>
+    <tr><td data-l="Cấu hình"><code>nav_high</code>, quay 1 trục</td><td class="n" data-l="Lượt">4</td><td class="n" data-l="Trung vị">3796 m</td><td class="n" data-l="Lớn nhất">8067 m</td><td class="n" data-l="< 1 NM">1/4</td><td class="n" data-l="95 %">7,67 NM</td></tr>
+    <tr><td data-l="Cấu hình"><code>nav_high</code>, không quay</td><td class="n" data-l="Lượt">4</td><td class="n" data-l="Trung vị">2464 m</td><td class="n" data-l="Lớn nhất">7428 m</td><td class="n" data-l="< 1 NM">1/4</td><td class="n" data-l="95 %">7,41 NM</td></tr>
+   </tbody>
+  </table></div>
+  <p class="small">Chỉ có 4–8 lượt mỗi cấu hình, nên con số "lớn nhất" chỉ mang tính định hướng. Cột 95 % lấy từ σ của bộ lọc (đã kiểm tra khớp với sai số thật), ổn định hơn.</p>
+  <img class="res" src="figures/navgrade_mc.png" alt="Sai số ngang theo thời gian của từng lượt Monte Carlo, sáu cấu hình">
+  <div class="two" style="margin-top:16px">
+   <p><b>So sánh "căn chỉnh 1 h" với "4 h"</b> (cùng IMU): chỉ chờ thêm 3 giờ ở cảng đã cắt sai số trung vị gần một nửa. Đây là cải thiện rẻ nhất.</p>
+   <p><b>Vì sao "không quay" có lượt chỉ 1,1 km?</b> Đó là may mắn: bias của lượt đó tình cờ nhỏ hoặc tự bù nhau. Thiết kế dựa trên phân bố (σ = 7,9 km), không dựa trên một lượt đẹp.</p>
+  </div>
+ </div>
+</section>
+
+<section class="band">
+ <div class="wrap two">
+  <div>
+   <h2>10. Làm sao biết mô phỏng đúng?</h2>
+   <p>Một mô phỏng chưa kiểm chứng chỉ là một con số. Có bốn phép kiểm tra (chạy bằng <code>pytest -q tests/test_navgrade.py</code>):</p>
+   <p><b>IMU hoàn hảo, 25 giờ:</b> sai số chỉ còn &lt; 5 m, nghĩa là sai số do thuật toán chiếm dưới 0,3 % ngân sách.</p>
+   <p><b>Mô hình tuyến tính so với phi tuyến:</b> sai số do bộ lọc dự đoán khớp với hiệu của hai INS thật trong vài %.</p>
+   <p><b>Tính nhất quán:</b> bật từng nguồn sai số, sai số thật luôn nằm trong 1–2σ của bộ lọc.</p>
+   <p><b>Chuỗi quay:</b> trung bình ma trận hướng qua một chu kỳ &lt; 10⁻³.</p>
+  </div>
+  <div>
+   <h2>Tự chạy</h2>
+<pre>cd python
+pip install -e ".[plot,test]"
+python examples/example_navgrade_24h.py --imu nav_marine
+python examples/example_navgrade_24h.py --imu nav_high --scheme none
+python docs/navgrade_budget.py --imu nav_marine --align 4</pre>
+<pre>from pynavego.navgrade import NavConfig, GravityConfig, run
+r = run(NavConfig(imu="nav_marine", scheme="dual",
+                  t_align=4*3600, t_free=24*3600, seed=1))
+print(r.summary())</pre>
+   <p class="small">Mỗi lượt 28 giờ mô phỏng mất khoảng 4–5 phút trên một lõi CPU.</p>
+  </div>
+ </div>
+</section>
+
+<section class="band sea">
+ <div class="wrap">
+  <h2>11. Bài tập (bấm để xem đáp án)</h2>
+  <details><summary>1. Tính chu kỳ Schuler với R = 6,37·10⁶ m, g = 9,81 m/s².</summary><div>T = 2π√(R/g) = 2π√(649 337) ≈ 5063 s ≈ <b>84,4 phút</b>.</div></details>
+  <details><summary>2. Nếu chỉ tiêu nới thành 2 NM/24 h, độ trôi gyro hiệu dụng tối đa là bao nhiêu?</summary><div>Gấp đôi kết quả ở mục 1: ≈ 6,8·10⁻⁹ rad/s ≈ <b>0,0014 °/h</b>. Vẫn thấp hơn gyro navigation thông thường nhiều lần, nên vẫn cần lật quay.</div></details>
+  <details><summary>3. Vì sao quay quanh một trục z không khử được bias trục z?</summary><div>Lật 180° quanh z biến (x, y, z) thành (−x, −y, +z): x và y đổi dấu nhưng z giữ nguyên. Trung bình ma trận hướng là diag(0, 0, 1), nên bias z vẫn tích lũy. Kiểm tra bằng phần tương tác ở mục 4.</div></details>
+  <details><summary>4. Nếu ARW của <code>nav_marine</code> giảm một nửa (620 → 310 m), tổng σ sau 24 h còn bao nhiêu?</summary><div>√(644² + 310² + 505² + 65² + 27² + 24² + 21² + 17² + 9² + 5² + 1²) ≈ <b>879 m</b> (từ 1030 m). Cải thiện 15 %, không phải 50 %, vì hai nguồn kia vẫn còn. Đây là lý do phải xem cả ngân sách.</div></details>
+  <details><summary>5. Bộ lọc cho σ_DRMS = 1030 m. Bán kính 95 % và CEP là bao nhiêu?</summary><div>Với phân bố tròn: R95 ≈ 1,73 × 1030 ≈ <b>1782 m (0,96 NM)</b>; CEP ≈ 0,83 × 1030 ≈ <b>855 m</b>. Cùng một hệ thống, nói "CEP" thì đạt dư, nói "95 %" thì vừa sát. Luôn hỏi chỉ tiêu tính theo xác suất nào.</div></details>
+  <details><summary>6. Thực hành: chạy với <code>GravityConfig(use_map=False)</code>. Dự đoán thành phần nào trong ngân sách tăng?</summary><div>Thành phần "nhiễu loạn trọng trường dư" tăng mạnh, vì INS phải chịu cả phần bước sóng dài (σ 5″) chứ không chỉ phần dư 1,5″. Chạy <code>docs/navgrade_budget.py</code> sau khi sửa để kiểm tra.</div></details>
+ </div>
+</section>
+
+<section class="band">
+ <div class="wrap">
+  <h2>12. Năm điều cần nhớ</h2>
+  <ul class="mem">
+   <li><b>Sai số có hệ thống mới nguy hiểm.</b> Bias tăng theo t, nhiễu chỉ tăng theo √t.</li>
+   <li><b>Lật quay biến bias thành nhiễu.</b> Quay 2 trục, đối xứng, tiến lùi cùng góc.</li>
+   <li><b>Thứ không lật được thì phải mô hình hóa:</b> trọng trường, ARW.</li>
+   <li><b>Bộ lọc thiếu trạng thái sẽ đổ lỗi nhầm chỗ.</b> Kiểm tra sai số thật so với σ.</li>
+   <li><b>Quyết định bằng ngân sách sai số,</b> và luôn hỏi chỉ tiêu tính theo CEP hay 95 %.</li>
+  </ul>
+  <p class="small" style="margin-top:22px">Nguồn: package <code>pynavego.navgrade</code> và <code>docs/navgrade.md</code> trong repo NaveGo. Đây là kết quả mô phỏng với thông số cảm biến và môi trường giả định, không phải đo đạc thực tế. Tài liệu tham khảo: Groves (2013), Titterton &amp; Weston (2004).</p>
+ </div>
+</section>
+
+<script>
+{
+const NMI = 1852, K = 1.731;
+const T = [0,2,4,6,8,10,12,14,16,18,20,22,24];
+const S = [
+ {n:"nav_high, không quay", c:"--mute", d:[0,666,1912,3388,4029,4439,4848,5284,5830,6424,6711,7162,7929], dash:"5 4"},
+ {n:"nav_high, quay 1 trục", c:"--blue", d:[0,809,2226,4228,6249,7792,8787,9019,8660,8261,8007,8040,8205], dash:"2 3"},
+ {n:"nav_high, quay 2 trục", c:"--blue", d:[0,311,516,639,699,643,689,782,913,982,1083,1149,1284]},
+ {n:"nav_marine, quay 2 trục", c:"--mag", d:[0,244,398,466,513,463,505,582,696,725,820,897,1029], w:3.5}
+];
+const css = v => getComputedStyle(document.documentElement).getPropertyValue(v).trim();
+const hero = document.getElementById("hero");
+function drawHero(){
+ const W = hero.clientWidth, H = hero.clientHeight;
+ const m = {l:46, r:58, t:26, b:40};
+ const ymax = 9;
+ const x = t => m.l + t/24*(W-m.l-m.r), y = v => m.t + (1 - v/ymax)*(H-m.t-m.b);
+ let s = "";
+ for (let v=0; v<=ymax; v+=3) s += `<line x1="${m.l}" x2="${W-m.r}" y1="${y(v)}" y2="${y(v)}" stroke="var(--line)"/><text x="${m.l-8}" y="${y(v)+4}" text-anchor="end">${v}</text>`;
+ for (let t=0; t<=24; t+= W<520?8:4) s += `<text x="${x(t)}" y="${H-m.b+20}" text-anchor="middle">${t} h</text>`;
+ s += `<rect x="${m.l}" y="${y(1)}" width="${W-m.l-m.r}" height="${y(0)-y(1)}" fill="var(--ok)" opacity=".12"/>`;
+ s += `<line x1="${m.l}" x2="${W-m.r}" y1="${y(1)}" y2="${y(1)}" stroke="var(--ok)" stroke-width="2"/>`;
+ s += `<text x="${x(1)}" y="${y(1)-8}">chỉ tiêu 1 NM</text>`;
+ s += `<text x="${m.l-8}" y="${m.t-12}" text-anchor="end">NM</text>`;
+ const ends = [];
+ S.forEach(q => {
+  const pts = q.d.map((v,i)=>`${x(T[i])},${y(K*v/NMI)}`).join(" ");
+  s += `<polyline points="${pts}" fill="none" stroke="var(${q.c})" stroke-width="${q.w||2}" ${q.dash?`stroke-dasharray="${q.dash}"`:""}/>`;
+  const v = K*q.d[q.d.length-1]/NMI;
+  ends.push({y:y(v), v, c:q.c});
+ });
+ ends.sort((a,b)=>a.y-b.y);
+ for (let i=1;i<ends.length;i++) if (ends[i].y-ends[i-1].y<16) ends[i].y = ends[i-1].y+16;
+ ends.forEach(e => s += `<text x="${x(24)+8}" y="${e.y+4}" style="fill:var(${e.c})">${e.v.toFixed(2).replace(".",",")}</text>`);
+ hero.innerHTML = `<svg>${s}</svg>`;
+}
+const roH = new ResizeObserver(drawHero); roH.observe(hero);
+document.getElementById("legend").innerHTML = S.slice().reverse().map(q=>`<span><svg width="28" height="10"><line x1="0" x2="28" y1="5" y2="5" stroke="var(${q.c})" stroke-width="${q.w||2}" ${q.dash?`stroke-dasharray="${q.dash}"`:""}/></svg>${q.n}</span>`).join("");
+
+// budget bars
+const B = [["hệ số tỷ lệ / lệch trục gyro",644],["ARW con quay",620],["nhiễu loạn trọng trường dư",505],["nhiễu GNSS khi căn chỉnh",65],["bias con quay",27],["tham chiếu độ cao",24],["VRW gia tốc kế",21],["bias gia tốc kế",17],["tư thế ban đầu",9],["hệ số tỷ lệ gia tốc kế",5]];
+document.getElementById("bud").innerHTML = B.map(([n,v],i)=>`<div class="row"><span>${n}</span><div class="bar${i<3?" top":""}" style="width:${v/644*100}%"></div><span class="v">${v} m</span></div>`).join("");
+
+// rotation demo
+const ORI = {I:[1,1,1], Z:[-1,-1,1], ZX:[-1,1,-1], X:[1,-1,-1]};
+const SEQ = {
+ dual: {steps:["z+","x+","z−","x−","z−","x−","z+","x+"], o:["Z","ZX","X","I","Z","ZX","X","I"]},
+ single: {steps:["z+","z−","z+","z−","z+","z−","z+","z−"], o:["Z","I","Z","I","Z","I","Z","I"]},
+ none: {steps:["—","—","—","—","—","—","—","—"], o:["I","I","I","I","I","I","I","I"]}
+};
+const b = [0.6,0.4,0.8], AX = ["x","y","z"];
+let mode = "dual", k = 0, sum = [0,0,0], timer = null;
+const gim = document.getElementById("gim");
+function cur(){ return k===0 ? "I" : SEQ[mode].o[(k-1)%8]; }
+function drawGim(){
+ const W = gim.clientWidth, H = gim.clientHeight, cx = W/2, cy = H/2, r = Math.min(W,H)*0.38;
+ const o = ORI[cur()];
+ const arrow = (dx,dy,col,lab) => {
+  const ex = cx+dx*r*0.75, ey = cy+dy*r*0.75;
+  const a = Math.atan2(dy,dx), h=10;
+  return `<line x1="${cx}" y1="${cy}" x2="${ex}" y2="${ey}" stroke="${col}" stroke-width="4"/><polygon points="${ex},${ey} ${ex-h*Math.cos(a-0.45)},${ey-h*Math.sin(a-0.45)} ${ex-h*Math.cos(a+0.45)},${ey-h*Math.sin(a+0.45)}" fill="${col}"/><text x="${ex+dx*18}" y="${ey+dy*18+4}" text-anchor="middle">${lab}</text>`;
+ };
+ let s = `<ellipse cx="${cx}" cy="${cy}" rx="${r}" ry="${r}" fill="none" stroke="var(--sea2)" stroke-width="10"/>`;
+ s += `<ellipse cx="${cx}" cy="${cy}" rx="${r*0.78}" ry="${r*0.22}" fill="none" stroke="var(--sea2)" stroke-width="6"/>`;
+ s += `<rect x="${cx-r*0.42}" y="${cy-r*0.42}" width="${r*0.84}" height="${r*0.84}" rx="8" fill="var(--bg)" stroke="var(--ink)" stroke-width="2"/>`;
+ s += arrow(o[0],0,"var(--blue)","bias x") + arrow(0,o[2],"var(--mag)","bias z");
+ s += `<circle cx="${cx+r*0.25}" cy="${cy-r*0.25}" r="9" fill="none" stroke="var(--ok)" stroke-width="2"/>`;
+ s += o[1]>0 ? `<circle cx="${cx+r*0.25}" cy="${cy-r*0.25}" r="3" fill="var(--ok)"/>` : `<path d="M${cx+r*0.25-5},${cy-r*0.25-5}l10,10m0,-10l-10,10" stroke="var(--ok)" stroke-width="2"/>`;
+ s += `<text x="${cx+r*0.25+14}" y="${cy-r*0.25+4}">y ${o[1]>0?"(ra)":"(vào)"}</text>`;
+ s += `<text x="12" y="20">→ hướng Bắc</text><text x="12" y="${H-10}">↓ hướng xuống</text>`;
+ gim.innerHTML = `<svg>${s}</svg>`;
+}
+const roG = new ResizeObserver(drawGim); roG.observe(gim);
+function render(){
+ const o = ORI[cur()], now = b.map((v,i)=>v*o[i]);
+ const avg = k===0 ? now : sum.map(v=>v/k);
+ const bar = (v,cls) => { const w = Math.abs(v)*50; const l = v>=0?50:50-w; return `<i class="${cls}" style="left:${l}%;width:${w}%"></i>`; };
+ document.getElementById("bars").innerHTML = AX.map((a,i)=>`<div class="row"><span>${a}</span><div class="track">${bar(now[i],"")}</div><span class="mono">${now[i]>0?"+":""}${now[i].toFixed(1)}</span></div><div class="row"><span></span><div class="track">${bar(avg[i],"avg")}</div><span class="mono">${(Math.abs(avg[i])<1e-9?0:avg[i]).toFixed(2)}</span></div>`).join("");
+ const st = SEQ[mode];
+ document.getElementById("stepinfo").textContent = k===0 ? "Vị trí ban đầu. Bấm “Bước tiếp” để lật IMU." : `Bước ${k}: lật ${st.steps[(k-1)%8]} 180°, rồi dừng 50 s ở hướng này.`;
+ const res = Math.max(...avg.map(Math.abs));
+ document.getElementById("verdict").innerHTML = k<8 ? "Hoàn thành đủ 8 bước để xem trung bình cả chu kỳ." :
+  (res < 1e-9 ? "<b>Trung bình = 0 trên cả ba trục.</b> Bias không còn làm vị trí trôi." :
+  `<b>Còn lại bias ${res.toFixed(1)} đơn vị</b> ${mode==="single"?"trên trục z: lật quanh z không làm z đổi dấu.":"trên mọi trục: không quay thì bias tích lũy nguyên vẹn."}`);
+ drawGim();
+}
+function step(){ k++; const o = ORI[cur()]; sum = sum.map((v,i)=>v+b[i]*o[i]); render(); }
+function reset(){ clearInterval(timer); timer=null; k=0; sum=[0,0,0]; render(); }
+document.getElementById("next").onclick = () => { if (k>=16) reset(); step(); };
+document.getElementById("reset").onclick = reset;
+document.getElementById("run").onclick = () => { reset(); const reduce = matchMedia("(prefers-reduced-motion: reduce)").matches; if (reduce){ for(let i=0;i<8;i++) step(); return; } timer = setInterval(()=>{ step(); if (k>=8){clearInterval(timer);timer=null;} }, 550); };
+["dual","single","none"].forEach(m => document.getElementById("m-"+m).onclick = () => { mode = m; ["dual","single","none"].forEach(x=>document.getElementById("m-"+x).setAttribute("aria-pressed", String(x===m))); reset(); });
+render();
+}
+</script>

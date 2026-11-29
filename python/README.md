@@ -121,4 +121,4 @@ python examples/example_navgrade_24h.py --imu nav_marine     # căn chỉnh 4 h 
 pytest -q tests/test_navgrade.py
 ```
 
-Lý thuyết, kiểm chứng, ngân sách sai số và kết quả Monte Carlo: [`docs/navgrade.md`](docs/navgrade.md).
+Lý thuyết, kiểm chứng, ngân sách sai số và kết quả Monte Carlo: [`docs/navgrade.md`](docs/navgrade.md). Tài liệu nhập môn dễ hiểu (trang web có minh họa tương tác và bài tập): [`docs/navgrade_hoc.html`](docs/navgrade_hoc.html).
