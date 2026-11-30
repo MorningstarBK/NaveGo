@@ -152,3 +152,49 @@ Nhận xét:
 - Baro tách được độ cao tuyệt đối khỏi bias DEM/radar.
 
 ![Radar đo cao](docs/figures/f13_radalt.png)
+
+## Tích hợp sâu radar đo cao với IMU xoay (`examples/example_radalt_deep.py`)
+
+```bash
+python examples/example_radalt_deep.py --snr -10                          # 1 lần chạy + hình
+python examples/example_radalt_deep.py --snr -10 -16 -20 --mc 6 --no-plot # Monte Carlo (~30 phút, 4 nhân)
+```
+
+Ở **tích hợp sâu**, radar chạy bên trong vòng lặp EKF (`sim.RadarLink`). Ở mỗi chu kỳ, INS cùng DEM điều khiển phần xử lý tín hiệu của radar:
+
+- **Cổng khoảng cách** đặt tại sườn trước dự báo, rộng ±4·√(HPHᵀ+R) (tối thiểu ±3 m). Cổng mở rộng dần khi mất phát hiện liên tiếp. Nếu tín hiệu đã vượt ngưỡng ngay ở đầu cổng, cổng được kéo dài về phía gần.
+- **CFAR theo Pfa cố định cho mỗi cửa sổ tìm**: cổng hẹp cho phép dùng ngưỡng thấp hơn.
+- **Bù chuyển động** cho 16 sweep trong 0,1 s, dùng tốc độ thay đổi khoảng cách do INS dự báo: −uᵀv.
+- **Track-before-detect**: phổ của 5 chu kỳ gần nhất được dịch theo quãng thay đổi khoảng cách INS tích phân được, rồi lấy trung bình.
+- Chế độ `deep-tpl`: tương quan phổ đo với profile dự báo từ DEM tại tư thế INS (retracking theo mẫu).
+
+**IMU xoay quanh trục Z** ở 36°/s (điều chế quay) triệt tiêu bias ngang. Anten radar gắn cố định vào thân xe, nên bộ lọc dùng C_nb = C_ns·R_z(θ_enc)ᵀ để dự báo hình học của radar (tham số `encoder=` của `run_fusion`).
+
+Monte Carlo 6 lần, IMU industrial, có baro và DEM (lệch 2 m), mất GNSS 200 s. Số liệu là RMSE ngang trong lúc mất GNSS, dạng trung vị [p10–p90]:
+
+| SNR | IMU | Không radar | Lỏng | Sâu (sườn trước) | Sâu (mẫu DEM) |
+|---|---|---|---|---|---|
+| −10 dB | Cố định | 120 [91–264] | 129 [76–354] | 59 [14–346] | 91 [35–605] |
+| −10 dB | Xoay Z | 96 [61–120] | 113 [75–154] | **15,5 [13–20]** | 46 [25–63] |
+| −16 dB | Cố định | 120 | 220 [75–275] | 115 [56–227] | 89 [54–450] |
+| −16 dB | Xoay Z | 96 | 58 [35–116] | 121 [77–297] | **35 [15–62]** |
+| −20 dB | Cố định | 120 | 193 [79–372] | 172 [54–269] | 97 [41–562] |
+| −20 dB | Xoay Z | 96 | 76 [21–157] | **27 [13–52]** | 52 [32–81] |
+
+Chất lượng phép đo radar (chung cho cả hai kiểu gắn IMU):
+
+| SNR | Lỏng: phát hiện / ngoại lai >5 m | Sâu (sườn trước): phát hiện / ngoại lai | Sâu (mẫu DEM): phát hiện |
+|---|---|---|---|
+| −10 dB | 89 % / 35 % | 92 % / 3 % | 100 % |
+| −16 dB | 35 % / 26 % | 37–41 % / 11–13 % | 82–85 % |
+| −20 dB | 14 % / 11 % | 23–26 % / 6–7 % | 35–38 % |
+
+Nhận xét:
+
+- **Cấu hình tốt nhất là IMU xoay kết hợp tích hợp sâu.** Ở −10 dB, sai số ngang giảm từ 113 m (lỏng) xuống 15,5 m, phân tán nhỏ. Ở −20 dB, sai số giảm từ 76 m xuống 27 m.
+- **Với IMU cố định, tích hợp sâu không tin cậy** (p90 tới 350 m). INS industrial trôi nhanh, cổng hẹp bám vào chỗ sai và tự xác nhận dự báo sai. Điều chế quay giữ dự báo INS đủ tốt để cổng còn đúng. Đây là lý do IMU xoay và tích hợp sâu bổ sung cho nhau.
+- **Radar độc lập ở SNR thấp có thể làm kết quả xấu hơn cả khi không dùng radar.** Khoảng 35 % phép đo là ngoại lai, do sườn trước yếu bị bỏ qua và radar bắt vào phần phản xạ mạnh phía sau.
+- **Ở −16 dB, bám sườn trước trong tích hợp sâu thất bại**, còn retracking theo mẫu DEM giữ được 35 m. Bước tiếp theo hợp lý là chọn bộ ước lượng thích nghi: dùng sườn trước khi SNR cao, chuyển sang mẫu DEM khi SNR thấp.
+- **Độ cao** luôn khoảng 0,5–0,8 m vì baro đã chặn kênh đứng.
+
+![Tích hợp sâu](docs/figures/f14_radalt_deep.png)
