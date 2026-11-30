@@ -20,6 +20,6 @@ from .los import LOS_PRESET, ned_from_anchor, simulate_los  # noqa: E402
 
 __all__ += ["LOS_PRESET", "ned_from_anchor", "simulate_los"]
 from .terrain import TERRAIN_PRESET, Terrain  # noqa: E402
-from .radalt import RADALT_PRESET, FmcwRadarAltimeter, closest_terrain, simulate_radalt  # noqa: E402
+from .radalt import RADALT_PRESET, FmcwRadarAltimeter, RadarLink, closest_terrain, simulate_radalt  # noqa: E402
 
-__all__ += ["TERRAIN_PRESET", "Terrain", "RADALT_PRESET", "FmcwRadarAltimeter", "closest_terrain", "simulate_radalt"]
+__all__ += ["TERRAIN_PRESET", "Terrain", "RADALT_PRESET", "FmcwRadarAltimeter", "RadarLink", "closest_terrain", "simulate_radalt"]

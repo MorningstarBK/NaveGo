@@ -57,6 +57,8 @@ class FilterConfig:
     radalt_beam_deg: float = 25.8     # detection cone half-angle used for the prediction
     radalt_gate: float = 3.0          # innovation gate (sigma); larger innovations rejected
     radalt_ground_h: float = 0.0      # flat-ground height when no DEM is given
+    deep_gate_sigma: float = 4.0      # deep integration: radar gate = +- k sqrt(H P H' + R)
+    deep_gate_min: float = 3.0        # m, lower bound of that gate
 
 
 @dataclass
@@ -97,7 +99,8 @@ def _F_matrix(s, f_n, tau_g, tau_a, tau_b, tau_r=600.0):
     return F
 
 
-def run_fusion(imu, init, baro=None, gnss=None, cfg=None, mag=None, los=None, radalt=None, dem=None):
+def run_fusion(imu, init, baro=None, gnss=None, cfg=None, mag=None, los=None, radalt=None, dem=None,
+               encoder=None):
     """Run the filter over all IMU samples.
 
     imu:  sim.ImuData (with .err SI parameters used for tuning)
@@ -109,6 +112,11 @@ def run_fusion(imu, init, baro=None, gnss=None, cfg=None, mag=None, los=None, ra
     radalt: SensorData with data['r'] (leading-edge range, NaN = no detection) (optional)
     dem:  sim.Terrain used to predict the radar range; None -> flat ground at
           cfg.radalt_ground_h (the offset state then tracks the terrain height)
+          radalt may also be a sim.RadarLink: the radar then runs inside the loop and is
+          aided by the filter (deep integration: INS-predicted gate and range rate)
+    encoder: (theta (N,), axis) turntable angle at the IMU times for a rotating IMU; the
+          state attitude is then the sensor frame and C_nb = C_ns R_axis(theta)^T is used
+          for the body-fixed radar antenna
     """
     cfg = cfg or FilterConfig()
     e = imu.err
@@ -123,6 +131,7 @@ def run_fusion(imu, init, baro=None, gnss=None, cfg=None, mag=None, los=None, ra
     gb = np.zeros(3); ab = np.zeros(3); bb = 0.0; bm = np.zeros(3); br = 0.0
     if radalt is not None:
         from .sim.radalt import closest_terrain
+        from .sim.rotation import rot_axis
         from .sim.terrain import Terrain
         if dem is None:
             dem = Terrain((init.lat, init.lon), base=cfg.radalt_ground_h, waves=((0.0, 1e3, 0.0, 0.0),))
@@ -213,17 +222,25 @@ def run_fusion(imu, init, baro=None, gnss=None, cfg=None, mag=None, los=None, ra
             while jr < len(radalt.t) and radalt.t[jr] < tk - cfg.eps:
                 jr += 1
             if jr < len(radalt.t) and abs(radalt.t[jr] - tk) <= cfg.eps:
-                rm = radalt.data["r"][jr]
-                if np.isfinite(rm):
-                    n0, e0 = dem.ne(s.lat, s.lon)
-                    r_hat, u = closest_terrain(dem, float(n0), float(e0), s.h, s.C_nb, beam, n_ring=10, n_az=24)
-                    if np.isfinite(r_hat):
-                        Hr = np.zeros(NX); Hr[6:9] = -u; Hr[19] = -1.0
-                        zr = r_hat - (rm - br)
-                        Sr = Hr @ P @ Hr + cfg.radalt_noise_std**2
-                        if zr * zr <= cfg.radalt_gate**2 * Sr:            # innovation gate
-                            H_rows.append(Hr); z.append(zr); R.append(cfg.radalt_noise_std**2)
-                            used_r.append(tk)
+                # INS prediction of the leading-edge range (antenna fixed to the vehicle body)
+                C_body = s.C_nb if encoder is None else s.C_nb @ rot_axis(encoder[1], encoder[0][k + 1]).T
+                n0, e0 = dem.ne(s.lat, s.lon)
+                r_hat, u = closest_terrain(dem, float(n0), float(e0), s.h, C_body, beam, n_ring=10, n_az=24)
+                Hr = np.zeros(NX); Hr[6:9] = -u; Hr[19] = -1.0
+                Sr = Hr @ P @ Hr + cfg.radalt_noise_std**2
+                if hasattr(radalt, "measure"):
+                    # deep integration: the filter steers the radar (gate + motion compensation)
+                    aid = dict(r=r_hat + br, r_hat=r_hat, rdot=float(-(s.vel @ u)),
+                               gate=max(cfg.deep_gate_sigma * np.sqrt(Sr), cfg.deep_gate_min),
+                               pose=(float(n0), float(e0), s.h, C_body, dem))
+                    rm = radalt.measure(jr, aid if np.isfinite(r_hat) else None)
+                else:
+                    rm = radalt.data["r"][jr]
+                if np.isfinite(rm) and np.isfinite(r_hat):
+                    zr = r_hat - (rm - br)
+                    if zr * zr <= cfg.radalt_gate**2 * Sr:            # innovation gate
+                        H_rows.append(Hr); z.append(zr); R.append(cfg.radalt_noise_std**2)
+                        used_r.append(tk)
                 jr += 1
 
         if gnss is not None:

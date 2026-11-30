@@ -129,3 +129,28 @@ def test_radalt_dem_bounds_altitude_and_position():
     e1 = nav_errors(run_fusion(imu, init, gnss=gnss, radalt=rad, dem=terrain.with_bias(2.0)), ref)
     assert rmse(e1["h"], m) < 1.5
     assert rmse(e1["horizontal"], m) < rmse(e0["horizontal"], m)
+
+
+def test_deep_radar_integration_rotating_imu():
+    """INS-steered radar (deep) detects more and has fewer outliers than the stand-alone
+    altimeter at low SNR; the rotating IMU uses the encoder for the body-fixed antenna."""
+    from pynavego.sim import RadarLink, Terrain, rotate_trajectory, rotation_angle, simulate_encoder
+    ref = generate_trajectory(duration=90.0, h0=300.0)
+    terrain = Terrain((ref.lat[0], ref.lon[0]))
+    theta = rotation_angle(ref.t, 36.0)
+    enc = simulate_encoder(ref.t, theta)
+    sref = rotate_trajectory(ref, theta, "z")
+    imu, _ = simulate_imu(sref, "industrial", seed=0)
+    gnss = simulate_gnss(ref, outages=[(45.0, 100.0)], seed=2)
+    stats = {}
+    for aided in (False, True):
+        link = RadarLink(ref, terrain, dict(snr_ref_db=-12.0, n_sweeps=16, dwell=0.1, pfa=1e-3,
+                                            n_int_epochs=5, freq=5.0), seed=3, aided=aided)
+        res = run_fusion(imu, initial_state(sref), gnss=gnss, radalt=link, dem=terrain,
+                         encoder=(enc.theta, "z"))
+        e = link.log["r"] - link.params["bias"] - link.log["r_min"]
+        ok = np.isfinite(e)
+        stats[aided] = (ok.mean(), np.mean(np.abs(e[ok]) > 5), rmse(nav_errors(res, ref)["h"], ref.t > 45))
+    assert stats[True][1] < stats[False][1]          # fewer outliers
+    assert stats[True][0] > 0.6                      # INS keeps the radar in track
+    assert stats[True][2] < 3.0
