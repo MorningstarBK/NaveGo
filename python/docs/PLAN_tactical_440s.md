@@ -1,6 +1,8 @@
 # Kế hoạch: mô phỏng IMU tactical – INS với quỹ đạo ~440 s, GNSS mất sau 40 s
 
 Nhánh: `claude/tactical-imu-horizontal-440s`. Nền tảng: gói `python/pynavego` (đã có
+
+**Trạng thái: đã triển khai** (xe mặt đất, GNSS mất vĩnh viễn sau 40 s, không baro/mag/ZUPT, chỉ Python): `sim/trajectory.py:generate_ground_trajectory`, `examples/example_tactical_outage.py`, `tests/test_tactical_scenario.py`.
 `generate_trajectory`, `simulate_imu(preset="tactical")`, `simulate_gnss(outages=...)`, `run_fusion`, `nav_errors`).
 
 ## 1. Mục tiêu

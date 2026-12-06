@@ -44,6 +44,11 @@ def generate_trajectory(duration=600.0, freq=100.0, lat0_deg=21.0285, lon0_deg=1
 
     yaw = np.deg2rad(yaw0_deg) + np.concatenate(
         ([0.0], np.cumsum(0.5 * (yaw_rate[1:] + yaw_rate[:-1]) * dt)))
+    return _assemble(t, dt, spd, yaw, climb, yaw_rate, lat0_deg, lon0_deg, h0)
+
+
+def _assemble(t, dt, spd, yaw, climb, yaw_rate, lat0_deg, lon0_deg, h0):
+    """Build a Trajectory from speed/yaw/climb profiles (position integrated like ins_step)."""
     pitch = np.arctan2(climb, np.maximum(spd, 1e-6))
     roll = np.arctan(spd * yaw_rate / 9.80)
 
@@ -62,3 +67,49 @@ def generate_trajectory(duration=600.0, freq=100.0, lat0_deg=21.0285, lon0_deg=1
     euler = np.column_stack((roll, pitch, yaw))
     C = np.array([euler2dcm(*e) for e in euler])
     return Trajectory(t, lat, lon, h, vel, euler, C)
+
+
+# (t_end s, speed m/s, yaw rate deg/s): stand still, drive straight while GNSS is available,
+# then a mixed sequence of left/right turns and speed changes.
+GROUND_SEGMENTS = (
+    (10.0, 0.0, 0.0), (40.0, 12.0, 0.0), (70.0, 12.0, 3.0), (100.0, 14.0, 0.0),
+    (140.0, 14.0, -2.5), (180.0, 10.0, 0.0), (220.0, 10.0, 4.0), (250.0, 15.0, 0.0),
+    (300.0, 15.0, -3.0), (330.0, 12.0, 0.0), (370.0, 12.0, 2.5), (400.0, 8.0, 0.0),
+    (440.0, 8.0, -3.0),
+)
+
+
+def _moving_average(x, n):
+    """Centered moving average over n samples with edge padding (smooths segment steps)."""
+    if n <= 1:
+        return x
+    pad = n // 2
+    xp = np.concatenate((np.full(pad, x[0]), x, np.full(n - 1 - pad, x[-1])))
+    c = np.concatenate(([0.0], np.cumsum(xp)))
+    return (c[n:] - c[:-n]) / n
+
+
+def generate_ground_trajectory(segments=GROUND_SEGMENTS, freq=100.0, lat0_deg=21.0285,
+                               lon0_deg=105.8542, h0=20.0, yaw0_deg=30.0, alt_amp=1.5,
+                               alt_period=120.0, smooth=6.0):
+    """Ground vehicle moving almost entirely in the horizontal plane.
+
+    `segments` is a sequence of (t_end, speed, yaw_rate_deg_s) pieces; steps between pieces are
+    smoothed with a `smooth`-second moving average. Altitude only wobbles by +-`alt_amp` m
+    (road grade), so pitch stays below ~0.5 deg. Duration = last t_end (440 s by default).
+    """
+    dt = 1.0 / freq
+    duration = segments[-1][0]
+    t = np.arange(int(round(duration * freq)) + 1) * dt
+    ends = np.array([sg[0] for sg in segments])
+    idx = np.minimum(np.searchsorted(ends, t, side="right"), len(segments) - 1)
+    n = int(round(smooth * freq))
+    spd = _moving_average(np.array([segments[i][1] for i in idx]), n)
+    yaw_rate = _moving_average(np.deg2rad(np.array([segments[i][2] for i in idx])), n)
+
+    moving = _smoothstep(t, 10.0, 20.0)  # no grade while standing still
+    w = 2 * np.pi / alt_period
+    climb = moving * alt_amp * w * np.cos(w * t)
+    yaw = np.deg2rad(yaw0_deg) + np.concatenate(
+        ([0.0], np.cumsum(0.5 * (yaw_rate[1:] + yaw_rate[:-1]) * dt)))
+    return _assemble(t, dt, spd, yaw, climb, yaw_rate, lat0_deg, lon0_deg, h0)

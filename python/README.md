@@ -10,6 +10,7 @@ pip install -e ".[plot,test]"
 python examples/example_ins_baro.py          # bảng RMSE + ins_baro_results.png
 python examples/example_ins_baro.py --imu consumer
 python examples/example_allan.py
+python examples/example_tactical_outage.py --mc 10     # IMU tactical, xe mặt đất 440 s, GNSS mất vĩnh viễn sau 40 s
 pytest -q
 ```
 
