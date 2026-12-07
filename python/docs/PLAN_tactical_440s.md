@@ -59,3 +59,10 @@ hình `tactical_outage.png` (quỹ đạo ngang, sai số ngang theo thời gian
 - Quỹ đạo là phương tiện mặt đất/máy bay/tàu (quyết định tốc độ, gia tốc, rẽ)? Mặc định: xe/UGV 10–15 m/s.
 - "Mất GNSS sau 40 s" là mất vĩnh viễn đến cuối 440 s (mặc định) hay chỉ một khoảng?
 - Có cần ZUPT/baro/mag để hỗ trợ trong outage không (mặc định: không)?
+
+## 8. Cập nhật (phạm vi mới): chỉ INS thuần, so sánh cấp gyro theo trục
+Bỏ kịch bản GNSS/outage (`example_tactical_outage.py` đã xoá). Thay bằng `examples/example_gyro_grade_ins.py`:
+INS thuần 440 s từ t = 0 với 4 cấu hình IMU – T (tactical), Z (gyro Z cấp navigation), XY (gyro X,Y cấp navigation),
+XYZ (tham chiếu) – dưới 3 điều kiện (có/không sai số attitude ban đầu; accel thật/lý tưởng).
+`simulate_imu(..., gyro_axes={axis: preset}, accel_scale=...)` dùng chung số ngẫu nhiên giữa các cấu hình để so sánh công bằng.
+Preset `navigation`: ARW 0.002 °/√h, bias gyro 0.01 °/h (tĩnh) + 0.005 °/h (động).

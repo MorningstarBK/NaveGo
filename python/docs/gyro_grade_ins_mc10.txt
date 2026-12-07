@@ -1,0 +1,25 @@
+INS only, ground vehicle, 440 s, altitude range 3.0 m, 10 seeds (mean | median over seeds)
+
+== 1. tactical accel, initial att error
+case                 hor end |    med  hor RMSE   h end  |dv| end   roll  pitch    yaw
+T   (tactical)          4869 |   4729      2182    1002     22.41  0.094  0.278  1.054
+Z   (gyro Z nav)        4865 |   4721      2181    1002     22.39  0.093  0.278  0.995
+XY  (gyro X,Y nav)      4573 |   4256      2053    1002     20.99  0.107  0.251  1.053
+XYZ (all nav)           4568 |   4248      2051    1002     20.96  0.105  0.250  0.995
+
+== 2. tactical accel, perfect init att
+case                 hor end |    med  hor RMSE   h end  |dv| end   roll  pitch    yaw
+T   (tactical)          1129 |   1017       492    1003      7.78  0.089  0.059  0.105
+Z   (gyro Z nav)        1132 |   1013       493    1003      7.80  0.089  0.060  0.002
+XY  (gyro X,Y nav)       868 |    862       403    1004      6.10  0.005  0.005  0.105
+XYZ (all nav)            872 |    868       405    1004      6.11  0.005  0.005  0.002
+
+== 3. ideal accel, perfect init att
+case                 hor end |    med  hor RMSE   h end  |dv| end   roll  pitch    yaw
+T   (tactical)           844 |    947       342      12      4.99  0.090  0.057  0.106
+Z   (gyro Z nav)         845 |    949       342      13      5.01  0.091  0.057  0.002
+XY  (gyro X,Y nav)        15 |     16         6       0      0.10  0.002  0.001  0.105
+XYZ (all nav)              9 |     10         4       0      0.05  0.001  0.001  0.001
+
+units: m, m/s, deg (end = at t = 440 s, attitude columns are |error|)
+saved gyro_grade_ins_results.png

@@ -18,6 +18,9 @@ D2R = np.pi / 180.0
 IMU_PRESETS = {
     "tactical": dict(arw=0.15, vrw=0.05, gb_sta=1.0, ab_sta=1.0, gb_dyn=0.5, ab_dyn=0.05,
                      gb_corr=300.0, ab_corr=300.0),
+    # Navigation-grade (ring-laser/FOG class) gyros; accelerometers ~ 0.05 mg.
+    "navigation": dict(arw=0.002, vrw=0.01, gb_sta=0.01, ab_sta=0.05, gb_dyn=0.005, ab_dyn=0.01,
+                       gb_corr=300.0, ab_corr=300.0),
     "industrial": dict(arw=0.3, vrw=0.03, gb_sta=10.0, ab_sta=5.0, gb_dyn=6.25, ab_dyn=0.1,
                        gb_corr=100.0, ab_corr=100.0),
     "consumer": dict(arw=0.6, vrw=0.3, gb_sta=200.0, ab_sta=30.0, gb_dyn=20.0, ab_dyn=1.0,
@@ -81,21 +84,38 @@ def gauss_markov(n, sigma, tau, dt, rng):
     return out
 
 
-def simulate_imu(ref, spec="industrial", seed=0):
-    """Return (ImuData with errors, true ImuData). `spec` is a preset name or a datasheet dict."""
-    if isinstance(spec, str):
-        spec = IMU_PRESETS[spec]
+def _as_spec(spec):
+    return IMU_PRESETS[spec] if isinstance(spec, str) else spec
+
+
+def simulate_imu(ref, spec="industrial", seed=0, gyro_axes=None, accel_scale=1.0):
+    """Return (ImuData with errors, true ImuData). `spec` is a preset name or a datasheet dict.
+
+    gyro_axes: optional {axis: preset-or-dict} giving individual gyro axes (0=x, 1=y, 2=z, body
+        frame) their own error spec, e.g. {2: "navigation"}. The random draws are the same as
+        without the override and are only rescaled per axis (common random numbers), so runs that
+        differ only in gyro_axes are directly comparable. Correlation times must match `spec`.
+    accel_scale: multiplies every accelerometer error (0 = ideal accelerometers).
+    """
+    spec = _as_spec(spec)
     e = imu_errors_si(spec)
+    gs = {k: np.ones(3) for k in ("arw", "gb_sta", "gb_dyn")}
+    for ax, sp in (gyro_axes or {}).items():
+        ea = imu_errors_si(_as_spec(sp))
+        if ea["gb_corr"] != e["gb_corr"]:
+            raise ValueError("gyro_axes specs must share gb_corr with the base spec")
+        for k in gs:
+            gs[k][ax] = ea[k] / e[k]
     rng = np.random.default_rng(seed)
     true = true_imu_from_trajectory(ref)
     N = len(ref.t); dt = ref.t[1] - ref.t[0]; fs = 1.0 / dt
 
-    gb_sta = e["gb_sta"] * rng.choice([-1.0, 1.0], 3)
-    ab_sta = e["ab_sta"] * rng.choice([-1.0, 1.0], 3)
-    gb_true = gb_sta + gauss_markov(N, e["gb_dyn"], e["gb_corr"], dt, rng)
-    ab_true = ab_sta + gauss_markov(N, e["ab_dyn"], e["ab_corr"], dt, rng)
-    wb = true.wb + gb_true + e["arw"] * np.sqrt(fs) * rng.normal(size=(N, 3))
-    fb = true.fb + ab_true + e["vrw"] * np.sqrt(fs) * rng.normal(size=(N, 3))
+    gb_sta = e["gb_sta"] * rng.choice([-1.0, 1.0], 3) * gs["gb_sta"]
+    ab_sta = e["ab_sta"] * rng.choice([-1.0, 1.0], 3) * accel_scale
+    gb_true = gb_sta + gauss_markov(N, e["gb_dyn"], e["gb_corr"], dt, rng) * gs["gb_dyn"]
+    ab_true = ab_sta + gauss_markov(N, e["ab_dyn"], e["ab_corr"], dt, rng) * accel_scale
+    wb = true.wb + gb_true + e["arw"] * gs["arw"] * np.sqrt(fs) * rng.normal(size=(N, 3))
+    fb = true.fb + ab_true + accel_scale * e["vrw"] * np.sqrt(fs) * rng.normal(size=(N, 3))
     e["gb_sta_vec"], e["ab_sta_vec"] = gb_sta, ab_sta
     e["gb_true"], e["ab_true"] = gb_true, ab_true      # total bias time series (sensor frame)
     return ImuData(ref.t.copy(), wb, fb, e), true
