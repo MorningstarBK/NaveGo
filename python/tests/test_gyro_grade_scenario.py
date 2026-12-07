@@ -58,3 +58,29 @@ def test_xy_gyros_matter_more_than_z_for_ground_ins(ref):
         imu, _ = simulate_imu(ref, "tactical", seed=0, gyro_axes=gax, accel_scale=0.0)
         end[name] = nav_errors(run_fusion(imu, init), ref)["horizontal"][-1]
     assert end["xy"] < end["z"] / 5
+
+
+def _bias_only_error(ref, bias):
+    """Horizontal INS error with a constant gyro bias (rad/s), ideal accel, perfect init."""
+    from pynavego.earth import radius
+    true = true_imu_from_trajectory(ref)
+    s = initial_state(ref, att_err_deg=(0, 0, 0))
+    out = np.zeros(len(ref.t))
+    for k in range(len(ref.t) - 1):
+        s, _ = ins_step(s, true.wb[k] + bias, true.fb[k], ref.t[k + 1] - ref.t[k])
+        RM, RN = radius(ref.lat[k + 1])
+        out[k + 1] = np.hypot((s.lat - ref.lat[k + 1]) * (RM + ref.h[k + 1]),
+                              (s.lon - ref.lon[k + 1]) * (RN + ref.h[k + 1]) * np.cos(ref.lat[k + 1]))
+    return out
+
+
+def test_horizontal_gyro_bias_error_grows_like_t_cubed(ref):
+    eps = np.deg2rad(1.0) / 3600.0
+    ex = _bias_only_error(ref, np.array([eps, 0.0, 0.0]))
+    ez = _bias_only_error(ref, np.array([0.0, 0.0, eps]))
+    i1, i2 = np.searchsorted(ref.t, [200.0, 440.0])
+    slope = np.log(ex[i2] / ex[i1]) / np.log(ref.t[i2] / ref.t[i1])
+    assert 2.5 < slope < 3.2                                     # ~ t^3
+    theory = 9.80665 * eps * 440.0**3 / 6.0                      # g * eps * t^3 / 6
+    assert 0.5 * theory < ex[-1] < 1.1 * theory                  # body bias partly averages out in turns
+    assert ez[-1] < ex[-1] / 50                                  # heading gyro: weak coupling on flat ground
